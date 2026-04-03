@@ -8,12 +8,51 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  firstName    String?
-  lastName     String?
-  picture      String?
-  accessToken  String?
-  refreshToken String?
-  createdAt    DateTime @default(now())
+  id                  String           @id @default(uuid())
+  createdAt           DateTime         @default(now())
+  email               String           @unique
+  refreshToken        String?
+  currentStreak       Int              @default(0)
+  lastTaskClosedAt    DateTime?
+  morningDigestTime   String           @default("08:00")
+  name                String?
+  role                String           @default("user")
+  silentModeEnd       String           @default("08:00")
+  silentModeStart     String           @default("23:00")
+  telegramConnectCode String?          @unique
+  telegramId          BigInt?          @unique
+  totalXp             Int              @default(0)
+  accessToken         String?
+  firstName           String?
+  lastName            String?
+  picture             String?
+  customDeadlines     CustomDeadline[]
+  ignoredTasks        IgnoredTask[]
+}
+
+model CustomDeadline {
+  id         String   @id @default(uuid())
+  userId     String
+  courseId   String
+  taskId     String
+  customDate DateTime
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, courseId, taskId])
+}
+
+model Sticker {
+  id          String  @id @default(uuid())
+  fileId      String  @unique
+  triggerType String
+  isActive    Boolean @default(true)
+}
+
+model IgnoredTask {
+  id     String @id @default(uuid())
+  taskId String
+  userId String // Має бути String, бо User.id — String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([taskId, userId])
 }

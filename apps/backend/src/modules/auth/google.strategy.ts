@@ -15,6 +15,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
         'profile',
         'https://www.googleapis.com/auth/classroom.courses.readonly', // Доступ до списку курсів
         'https://www.googleapis.com/auth/classroom.coursework.me.readonly', // Доступ до завдань
+        'https://www.googleapis.com/auth/classroom.rosters.readonly',
       ],
       accessType: 'offline',
       prompt: 'consent',
