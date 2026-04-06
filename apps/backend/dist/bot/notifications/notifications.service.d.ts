@@ -5,6 +5,7 @@ export declare class NotificationsService {
     handleCron(): Promise<void>;
     private formatDeadlineEmoji;
     private truncateText;
+    private escapeHTML;
     sendTasksUpdate(telegramId: string, accessToken: string, isManual?: boolean): Promise<void>;
     isSpamming(telegramId: string): boolean;
 }

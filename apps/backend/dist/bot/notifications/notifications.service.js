@@ -63,6 +63,14 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
             return text;
         return text.substring(0, maxLength - 3) + '...';
     }
+    escapeHTML(text) {
+        if (!text)
+            return '';
+        return text
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
     async sendTasksUpdate(telegramId, accessToken, isManual = false) {
         const bot = (0, bot_instance_1.getBot)();
         if (!bot)
@@ -74,84 +82,106 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
             });
             if (!userRecord)
                 return;
-            const userName = userRecord.name || telegramId;
-            const ignoredTasks = userRecord.ignoredTasks || [];
-            const ignoredTaskIds = ignoredTasks.map((t) => t.taskId);
-            const auth = new googleapis_1.google.auth.OAuth2();
-            auth.setCredentials({ access_token: accessToken });
+            const auth = new googleapis_1.google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+            auth.setCredentials({
+                access_token: accessToken,
+                refresh_token: userRecord.refreshToken,
+            });
+            auth.on('tokens', (tokens) => {
+                if (tokens.access_token) {
+                    this.prisma.user
+                        .update({
+                        where: { telegramId: BigInt(telegramId) },
+                        data: { accessToken: tokens.access_token },
+                    })
+                        .catch((err) => this.logger.error(`[DB ERROR] Refresh: ${err}`));
+                }
+            });
             const classroom = googleapis_1.google.classroom({ version: 'v1', auth });
             let coursesRes;
             try {
                 const response = await classroom.courses.list({
                     courseStates: ['ACTIVE'],
+                    studentId: 'me',
                 });
                 coursesRes = response;
             }
             catch (e) {
-                const errMsg = e instanceof Error ? e.message : String(e);
-                this.logger.error(`[API ERROR] Немає доступу до курсів юзера ${userName}: ${errMsg}`);
-                if (isManual) {
-                    await bot.telegram.sendMessage(telegramId, '❌ Google Classroom не дає доступ до списку курсів. Можливо, термін дії авторизації вичерпано.');
+                const error = e;
+                if (error.code === 401) {
+                    this.logger.error(`[401] Токен юзера ${telegramId} протух.`);
+                    if (isManual) {
+                        await bot.telegram.sendMessage(telegramId, '🔑 <b>Сесія вичерпана.</b> Будь ласка, авторизуйтесь знову через /start.', { parse_mode: 'HTML' });
+                    }
+                    return;
                 }
-                return;
+                throw e;
             }
             const courses = coursesRes.data.courses || [];
             const coursesWithTasks = [];
-            let totalTasks = 0;
+            let totalTasksCount = 0;
             for (const course of courses) {
                 try {
                     const worksRes = await classroom.courses.courseWork.list({
                         courseId: course.id,
                     });
-                    const works = worksRes.data.courseWork ||
-                        [];
-                    const filteredWorks = works.filter((task) => task.id && !ignoredTaskIds.includes(task.id));
+                    const works = worksRes.data.courseWork || [];
+                    const ignoredTaskIds = userRecord.ignoredTasks.map((t) => t.taskId);
+                    const filteredWorks = works.filter((t) => t.id && !ignoredTaskIds.includes(t.id));
                     const upcomingTasks = filteredWorks.slice(0, 3);
                     if (upcomingTasks.length > 0) {
                         coursesWithTasks.push({
                             ...course,
                             upcomingTasks,
                         });
-                        totalTasks += upcomingTasks.length;
+                        totalTasksCount += upcomingTasks.length;
                     }
                 }
-                catch (e) {
-                    const errMsg = e instanceof Error ? e.message : String(e);
-                    this.logger.warn(`[SKIP] Курс "${course.name || 'Unknown'}" недоступний для ${userName}: ${errMsg}`);
+                catch {
                     continue;
                 }
             }
             let treeMessage = '';
             if (coursesWithTasks.length === 0) {
-                treeMessage = '🎉 *Усі хвости закриті!*';
+                treeMessage = '🎉 <b>Усі хвости закриті!</b>';
             }
             else {
-                coursesWithTasks.forEach((courseBlock, cIdx) => {
-                    const isLastCourse = cIdx === coursesWithTasks.length - 1;
-                    treeMessage += `${isLastCourse ? '┗' : '┣'} 🎓 *${this.truncateText(courseBlock.name, 30)}*\n`;
+                for (let i = 0; i < coursesWithTasks.length; i++) {
+                    const courseBlock = coursesWithTasks[i];
+                    const isLastCourse = i === coursesWithTasks.length - 1;
+                    const safeCourseName = this.escapeHTML(this.truncateText(courseBlock.name, 30));
+                    let courseChunk = `${isLastCourse ? '┗' : '┣'} 🎓 <b>${safeCourseName}</b>\n`;
                     const linePrefix = isLastCourse ? '   ' : '┃ ';
                     courseBlock.upcomingTasks.forEach((task, tIdx) => {
                         const isLastTask = tIdx === courseBlock.upcomingTasks.length - 1;
                         const branch = isLastTask ? '┗' : '┣';
-                        treeMessage += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${this.truncateText(task.title, 25)}\n`;
+                        const safeTaskTitle = this.escapeHTML(this.truncateText(task.title, 25));
+                        courseChunk += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${safeTaskTitle}\n`;
                     });
                     if (!isLastCourse)
-                        treeMessage += `${linePrefix}\n`;
-                });
+                        courseChunk += `${linePrefix}\n`;
+                    if ((treeMessage + courseChunk).length > 3500) {
+                        treeMessage += `\n<i>...та ще частина курсів не влазила в ліміт</i>`;
+                        break;
+                    }
+                    treeMessage += courseChunk;
+                }
             }
             const header = isManual
-                ? '🔄 **Твої актуальні хвости:**\n\n'
-                : '🌅 **Ранковий дайджест:**\n\n';
+                ? '🔄 <b>Твої актуальні хвости:</b>\n\n'
+                : '🌅 <b>Ранковий дайджест:</b>\n\n';
+            const footer = totalTasksCount > 0 ? `\n<i>Всього: ${totalTasksCount}</i>` : '';
             const keyboard = telegraf_1.Markup.inlineKeyboard([
                 [telegraf_1.Markup.button.callback('Налаштувати ігнор 🙈', 'ig_clist:0')],
                 [telegraf_1.Markup.button.callback('👤 Профіль', 'open_profile')],
             ]);
-            await bot.telegram.sendMessage(telegramId, header +
-                treeMessage +
-                (totalTasks > 0 ? `\n_Всього: ${totalTasks}_` : ''), { parse_mode: 'Markdown', ...keyboard });
+            await bot.telegram.sendMessage(telegramId, header + treeMessage + footer, {
+                parse_mode: 'HTML',
+                ...keyboard,
+            });
         }
         catch (error) {
-            this.logger.error(`[CRITICAL] Помилка відправки для ${telegramId}: ${error instanceof Error ? error.message : String(error)}`);
+            this.logger.error(`[CRITICAL] Error for ${telegramId}: ${error}`);
         }
     }
     isSpamming(telegramId) {
