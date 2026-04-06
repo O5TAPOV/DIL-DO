@@ -37,7 +37,8 @@ let AuthController = class AuthController {
             refreshToken: user.refreshToken,
         });
         const userName = user.firstName || user.lastName || 'Друже';
-        const frontendUrl = `https://dil-do-production.up.railway.app/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
+        const baseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendUrl = `${baseUrl}/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
         return res.redirect(frontendUrl);
     }
     async getStats(authHeader, force) {

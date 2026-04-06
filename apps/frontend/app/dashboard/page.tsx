@@ -271,7 +271,7 @@ const CustomSelect = ({ value, onChange }: { value: SortOption; onChange: (v: So
 function DashboardContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
-  const API_URL = 'https://dil-do-production.up.railway.app';
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://dil-do-backend.up.railway.app';
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);

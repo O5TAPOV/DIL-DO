@@ -5,7 +5,6 @@ import { Injectable } from '@nestjs/common';
 @Injectable()
 export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
   constructor() {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     super({
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
@@ -13,13 +12,14 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       scope: [
         'email',
         'profile',
-        'https://www.googleapis.com/auth/classroom.courses.readonly', // Доступ до списку курсів
-        'https://www.googleapis.com/auth/classroom.coursework.me.readonly', // Доступ до завдань
+        'https://www.googleapis.com/auth/classroom.courses.readonly',
+        'https://www.googleapis.com/auth/classroom.coursework.me.readonly',
         'https://www.googleapis.com/auth/classroom.rosters.readonly',
       ],
       accessType: 'offline',
       prompt: 'consent',
       include_granted_scopes: true,
+      proxy: true, // ВАЖЛИВО для Railway/Heroku, щоб https працював коректно
     } as any);
   }
 

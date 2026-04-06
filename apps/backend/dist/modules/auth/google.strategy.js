@@ -29,6 +29,7 @@ let GoogleStrategy = class GoogleStrategy extends (0, passport_1.PassportStrateg
             accessType: 'offline',
             prompt: 'consent',
             include_granted_scopes: true,
+            proxy: true,
         });
     }
     authorizationParams() {

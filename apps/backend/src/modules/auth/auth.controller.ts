@@ -68,7 +68,7 @@ export class AuthController {
   async googleAuthRedirect(@Req() req: GoogleRequest, @Res() res: Response) {
     const { user } = req;
 
-    // ОСЬ ТУТ МАГІЯ: Зберігаємо юзера в базу перед редиректом
+    // Зберігаємо юзера в базу
     await this.usersService.findOrCreateUser({
       email: user.email,
       firstName: user.firstName || '',
@@ -79,7 +79,12 @@ export class AuthController {
     });
 
     const userName = user.firstName || user.lastName || 'Друже';
-    const frontendUrl = `https://dil-do-production.up.railway.app/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
+
+    // БЕРЕМО URL З ENV АБО ЛОКАЛХОСТ
+    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+
+    // Формуємо фінальне посилання з токеном та ім'ям
+    const frontendUrl = `${baseUrl}/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
 
     return res.redirect(frontendUrl);
   }

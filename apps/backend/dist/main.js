@@ -5,10 +5,12 @@ const app_module_1 = require("./app.module");
 const bot_1 = require("./bot");
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     app.enableCors({
         origin: [
             'http://localhost:3000',
-            'https://dil-do-production.up.railway.app',
+            frontendUrl,
+            'https://dil-do.up.railway.app',
         ],
         methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
         credentials: true,
