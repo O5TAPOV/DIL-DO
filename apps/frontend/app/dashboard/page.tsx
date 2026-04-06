@@ -381,44 +381,50 @@ function DashboardContent() {
     <div className="max-w-7xl mx-auto p-6 md:p-12">
       <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-6">
         <div>
-          <h1 className="text-5xl font-black tracking-tighter bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">Твій прогрес</h1>
-          <p className="text-gray-500 font-bold uppercase tracking-[0.3em] text-[10px] mt-2">Система управління навчанням DIL-DO</p>
+          {/* Фікс шрифту для мобілок */}
+          <h1 className="text-3xl md:text-5xl font-black tracking-tighter bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">
+            Твій прогрес
+          </h1>
+          <p className="text-gray-500 font-bold uppercase tracking-[0.3em] text-[10px] mt-2">
+            Система управління навчанням DIL-DO
+          </p>
         </div>
         
-        <div className="flex items-center gap-3 w-full md:w-auto">
+        <div className="flex items-center gap-3 w-full md:w-auto justify-end">
+          {/* 1. Кнопка Telegram (Підключити/Підключено) */}
           <button 
             onClick={handleConnectTelegram} 
-            disabled={isTelegramLoading} 
-            className="group flex items-center gap-3 px-6 py-4 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[22px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
+            disabled={isTelegramLoading}
+            title="Підключити Telegram Bot" // Підказка при наведенні
+            // h-14 md:h-16 і w-full md:w-auto — для однакового розміру
+            className="group flex items-center gap-3 justify-center px-6 h-14 md:h-16 w-full md:w-auto bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] md:rounded-[22px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
           >
-            <div className="flex flex-col items-end">
-              <span className="text-[10px] font-black uppercase text-[#0088cc] leading-none">
-                {isTelegramLoading ? 'З’єднуємо...' : 'Підключити'}
-              </span>
-              {!isTelegramLoading && (
-                <span className="text-[8px] font-bold text-[#0088cc]/60 uppercase tracking-tighter">
-                  Telegram Bot
-                </span>
-              )}
-            </div>
-            <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : 'group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform'}`} />
+            <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : 'transition-transform'}`} />
+            {/* text-base і tracking-wider — для кращого читання */}
+            <span className="text-base font-bold text-[#0088cc] md:inline">
+              {isTelegramLoading ? '...' : 'Bot'}
+            </span>
           </button>
 
+          {/* 2. Кнопка Оновити (Іконка) */}
           <button 
             onClick={() => fetchStats(true)} 
             disabled={loading || isRefreshing}
-            className="group flex items-center gap-3 px-6 py-4 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
+            title="Оновити дані"
+            // Квадратна кнопка
+            className="flex items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] md:rounded-[20px] border border-white/10 transition-all active:scale-95 disabled:opacity-50"
           >
-            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 group-hover:text-white">Оновити</span>
-            <RotateCw className={`w-4 h-4 text-gray-400 group-hover:text-amber-500 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+            <RotateCw className={`w-6 h-6 text-gray-400 group-hover:text-amber-500 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
-
+          
+          {/* 3. Кнопка Вийти (Іконка, червона) */}
           <button 
             onClick={handleLogout}
-            className="flex items-center gap-2 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 rounded-xl border border-red-500/20 text-red-500 text-[10px] font-black uppercase transition-all"
+            title="Вийти з акаунта"
+            // Квадратна кнопка, червоний акцент
+            className="flex items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] md:rounded-[20px] border border-red-500/20 transition-all active:scale-95"
           >
-            <X className="w-3 h-3" />
-            Вийти
+            <X className="w-6 h-6 text-red-500" />
           </button>
         </div>
       </header>
