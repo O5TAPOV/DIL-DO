@@ -5,6 +5,11 @@ import { getBot } from '../bot-instance';
 import { google, classroom_v1 } from 'googleapis';
 import { Markup } from 'telegraf';
 
+// Інтерфейс для усунення помилок ESLint про "any"
+interface CourseWithTasks extends classroom_v1.Schema$Course {
+  upcomingTasks: classroom_v1.Schema$CourseWork[];
+}
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -63,6 +68,14 @@ export class NotificationsService {
     return text.substring(0, maxLength - 3) + '...';
   }
 
+  private escapeHTML(text: string | null | undefined): string {
+    if (!text) return '';
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
   async sendTasksUpdate(
     telegramId: string,
     accessToken: string,
@@ -78,101 +91,127 @@ export class NotificationsService {
       });
 
       if (!userRecord) return;
-      const userName = userRecord.name || telegramId;
 
-      // Фікс: Явна типізація ігнорованих тасок
-      const ignoredTasks =
-        (userRecord.ignoredTasks as unknown as { taskId: string }[]) || [];
-      const ignoredTaskIds: string[] = ignoredTasks.map((t) => t.taskId);
+      const auth = new google.auth.OAuth2(
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_CLIENT_SECRET,
+      );
 
-      const auth = new google.auth.OAuth2();
-      auth.setCredentials({ access_token: accessToken });
+      auth.setCredentials({
+        access_token: accessToken,
+        refresh_token: userRecord.refreshToken,
+      });
+
+      // Авто-рефреш: якщо токен оновиться, записуємо в базу
+      auth.on('tokens', (tokens) => {
+        if (tokens.access_token) {
+          this.prisma.user
+            .update({
+              where: { telegramId: BigInt(telegramId) },
+              data: { accessToken: tokens.access_token },
+            })
+            .catch((err) => this.logger.error(`[DB ERROR] Refresh: ${err}`));
+        }
+      });
+
       const classroom = google.classroom({ version: 'v1', auth });
 
+      // ФІКС ТИПУ: кажемо, що нам треба тільки data, ігноруючи проблемні headers
       let coursesRes: { data: classroom_v1.Schema$ListCoursesResponse };
 
       try {
         const response = await classroom.courses.list({
           courseStates: ['ACTIVE'],
+          studentId: 'me',
         });
-        // 2. Присвоюємо значення
-        coursesRes = response;
+        coursesRes = response; // Тепер TS не буде лаятися на хедери
       } catch (e: unknown) {
-        const errMsg = e instanceof Error ? e.message : String(e);
-        this.logger.error(
-          `[API ERROR] Немає доступу до курсів юзера ${userName}: ${errMsg}`,
-        );
-        if (isManual) {
-          await bot.telegram.sendMessage(
-            telegramId,
-            '❌ Google Classroom не дає доступ до списку курсів. Можливо, термін дії авторизації вичерпано.',
-          );
+        // ФІКС ESLint для .code
+        const error = e as { code?: number };
+        if (error.code === 401) {
+          this.logger.error(`[401] Токен юзера ${telegramId} протух.`);
+          if (isManual) {
+            await bot.telegram.sendMessage(
+              telegramId,
+              '🔑 <b>Сесія вичерпана.</b> Будь ласка, авторизуйтесь знову через /start.',
+              { parse_mode: 'HTML' },
+            );
+          }
+          return;
         }
-        return;
+        throw e;
       }
 
-      // 3. Тепер тут .data вже не буде any, а буде Schema$ListCoursesResponse
-      const courses =
-        (coursesRes.data.courses as classroom_v1.Schema$Course[]) || [];
-      const coursesWithTasks: (classroom_v1.Schema$Course & {
-        upcomingTasks: classroom_v1.Schema$CourseWork[];
-      })[] = [];
-
-      let totalTasks = 0;
+      const courses = coursesRes.data.courses || [];
+      // ФІКС: явно вказуємо тип масиву, щоб ESLint не бачив any
+      const coursesWithTasks: CourseWithTasks[] = [];
+      let totalTasksCount = 0;
 
       for (const course of courses) {
         try {
           const worksRes = await classroom.courses.courseWork.list({
             courseId: course.id!,
           });
-          // Фікс: типізуємо отримані роботи
-          const works =
-            (worksRes.data.courseWork as classroom_v1.Schema$CourseWork[]) ||
-            [];
+          const works = worksRes.data.courseWork || [];
+          const ignoredTaskIds = userRecord.ignoredTasks.map((t) => t.taskId);
 
           const filteredWorks = works.filter(
-            (task) => task.id && !ignoredTaskIds.includes(task.id),
+            (t) => t.id && !ignoredTaskIds.includes(t.id),
           );
-
           const upcomingTasks = filteredWorks.slice(0, 3);
 
           if (upcomingTasks.length > 0) {
+            // Тут використовуємо тип, щоб не було unsafe assignment
             coursesWithTasks.push({
               ...course,
               upcomingTasks,
-            });
-            totalTasks += upcomingTasks.length;
+            } as CourseWithTasks);
+            totalTasksCount += upcomingTasks.length;
           }
-        } catch (e: unknown) {
-          const errMsg = e instanceof Error ? e.message : String(e);
-          this.logger.warn(
-            `[SKIP] Курс "${course.name || 'Unknown'}" недоступний для ${userName}: ${errMsg}`,
-          );
+        } catch {
           continue;
         }
       }
 
       let treeMessage = '';
       if (coursesWithTasks.length === 0) {
-        treeMessage = '🎉 *Усі хвости закриті!*';
+        treeMessage = '🎉 <b>Усі хвости закриті!</b>';
       } else {
-        coursesWithTasks.forEach((courseBlock, cIdx) => {
-          const isLastCourse = cIdx === coursesWithTasks.length - 1;
-          treeMessage += `${isLastCourse ? '┗' : '┣'} 🎓 *${this.truncateText(courseBlock.name, 30)}*\n`;
+        for (let i = 0; i < coursesWithTasks.length; i++) {
+          const courseBlock = coursesWithTasks[i];
+          const isLastCourse = i === coursesWithTasks.length - 1;
+
+          const safeCourseName = this.escapeHTML(
+            this.truncateText(courseBlock.name, 30),
+          );
+          let courseChunk = `${isLastCourse ? '┗' : '┣'} 🎓 <b>${safeCourseName}</b>\n`;
           const linePrefix = isLastCourse ? '   ' : '┃ ';
 
           courseBlock.upcomingTasks.forEach((task, tIdx) => {
             const isLastTask = tIdx === courseBlock.upcomingTasks.length - 1;
             const branch = isLastTask ? '┗' : '┣';
-            treeMessage += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${this.truncateText(task.title, 25)}\n`;
+            // Екрануємо тайтл таски
+            const safeTaskTitle = this.escapeHTML(
+              this.truncateText(task.title, 25),
+            );
+            courseChunk += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${safeTaskTitle}\n`;
           });
-          if (!isLastCourse) treeMessage += `${linePrefix}\n`;
-        });
+
+          if (!isLastCourse) courseChunk += `${linePrefix}\n`;
+
+          if ((treeMessage + courseChunk).length > 3500) {
+            treeMessage += `\n<i>...та ще частина курсів не влазила в ліміт</i>`;
+            break;
+          }
+          treeMessage += courseChunk;
+        }
       }
 
       const header = isManual
-        ? '🔄 **Твої актуальні хвости:**\n\n'
-        : '🌅 **Ранковий дайджест:**\n\n';
+        ? '🔄 <b>Твої актуальні хвости:</b>\n\n'
+        : '🌅 <b>Ранковий дайджест:</b>\n\n';
+      const footer =
+        totalTasksCount > 0 ? `\n<i>Всього: ${totalTasksCount}</i>` : '';
 
       const keyboard = Markup.inlineKeyboard([
         [Markup.button.callback('Налаштувати ігнор 🙈', 'ig_clist:0')],
@@ -181,15 +220,14 @@ export class NotificationsService {
 
       await bot.telegram.sendMessage(
         telegramId,
-        header +
-          treeMessage +
-          (totalTasks > 0 ? `\n_Всього: ${totalTasks}_` : ''),
-        { parse_mode: 'Markdown', ...keyboard },
+        header + treeMessage + footer,
+        {
+          parse_mode: 'HTML',
+          ...keyboard,
+        },
       );
     } catch (error) {
-      this.logger.error(
-        `[CRITICAL] Помилка відправки для ${telegramId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`[CRITICAL] Error for ${telegramId}: ${error}`);
     }
   }
 
