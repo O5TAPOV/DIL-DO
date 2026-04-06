@@ -5,12 +5,16 @@ const telegraf_1 = require("telegraf");
 const bot_instance_1 = require("./bot-instance");
 const command_1 = require("./command");
 const dotenv = require("dotenv");
+const client_1 = require("@prisma/client");
+const prisma = new client_1.PrismaClient();
 dotenv.config();
 let bot;
 const launchBot = () => {
     const token = process.env.BOT_TOKEN;
-    if (!token)
+    if (!token) {
+        console.error('❌ BOT_TOKEN не знайдено в змінних оточення!');
         return;
+    }
     bot = new telegraf_1.Telegraf(token);
     (0, bot_instance_1.setBot)(bot);
     bot.use((ctx, next) => {
@@ -23,12 +27,45 @@ const launchBot = () => {
     });
     (0, command_1.registerHandlers)(bot);
     bot.start(async (ctx) => {
-        await ctx.reply('Привіт! Помічник Daily Integrated Learning & Data Optimizer (DIL-DO) готовий до роботи. Тисни кнопку в меню.');
+        const payload = ctx.payload;
+        const telegramId = ctx.from.id.toString();
+        if (payload) {
+            try {
+                const user = await prisma.user.findFirst({
+                    where: { telegramConnectCode: payload },
+                });
+                if (user) {
+                    await prisma.user.update({
+                        where: { id: user.id },
+                        data: {
+                            telegramId: BigInt(telegramId),
+                            telegramConnectCode: null,
+                        },
+                    });
+                    return await ctx.reply('✅ Твій Telegram успішно привʼязано до акаунта DIL-DO!', (0, command_1.mainKeyboard)());
+                }
+                else {
+                    return await ctx.reply('❌ Посилання застаріло або недійсне.', (0, command_1.mainKeyboard)());
+                }
+            }
+            catch (error) {
+                console.error('Помилка Prisma:', error);
+                return await ctx.reply('⚠️ Помилка бази даних.', (0, command_1.mainKeyboard)());
+            }
+        }
+        await ctx.reply('Привіт! Помічник... готовий до роботи. 🚀', (0, command_1.mainKeyboard)());
+    });
+    bot.on('text', async (ctx) => {
+        await ctx.reply('Скористайся кнопками меню: 👇', (0, command_1.mainKeyboard)());
     });
     void bot
         .launch({ dropPendingUpdates: true })
         .then(() => console.log('🤖 DIL-DO успішно запущений!'))
-        .catch((err) => console.error('Помилка старту:', err));
+        .catch((err) => {
+        console.error('❌ Помилка старту бота:', err);
+    });
+    process.once('SIGINT', () => bot.stop('SIGINT'));
+    process.once('SIGTERM', () => bot.stop('SIGTERM'));
 };
 exports.launchBot = launchBot;
 //# sourceMappingURL=index.js.map
