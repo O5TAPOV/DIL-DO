@@ -1,4 +1,5 @@
 'use client';
+export const dynamic = 'force-dynamic';
 import { useState, useEffect, useCallback, Fragment, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -270,20 +271,56 @@ const CustomSelect = ({ value, onChange }: { value: SortOption; onChange: (v: So
 // --- ОСЬ ТУТ ГОЛОВНА ЗМІНА: Ми винесли логіку в окремий компонент ---
 function DashboardContent() {
   const searchParams = useSearchParams();
-  const token = searchParams.get('token');
   const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://dil-do-backend.up.railway.app';
+  const [token, setToken] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTelegramLoading, setIsTelegramLoading] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('priority');
 
+  useEffect(() => {
+    const urlToken = searchParams.get('token');
+    const savedToken = localStorage.getItem('google_access_token');
+
+    if (urlToken) {
+      // Якщо прийшов новий токен в URL — зберігаємо його
+      localStorage.setItem('google_access_token', urlToken);
+      setToken(urlToken);
+      
+      // ОЧИЩЕННЯ URL: Видаляємо ?token=... з адресного рядка
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, '', newUrl);
+    } else if (savedToken) {
+      // Якщо в URL порожньо, але є в пам'яті — беремо з пам'яті
+      setToken(savedToken);
+    } else {
+      // Якщо токена немає ніде — редирект на головну (логін)
+      window.location.href = '/';
+    }
+  }, [searchParams]);
+
+  // 3. Функція виходу (Logout)
+  const handleLogout = () => {
+    localStorage.removeItem('google_access_token');
+    window.location.href = '/';
+  };
+
   const fetchStats = useCallback(async (force = false) => {
     if (!token) return;
     if (force) setIsRefreshing(true);
     try {
       const url = `${API_URL}/auth/stats${force ? '?force=true' : ''}`;
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(url, { 
+        headers: { Authorization: `Bearer ${token}` } 
+      });
+
+      // Якщо бекенд каже, що токен протух (401) — вибиваємо на логін
+      if (response.status === 401) {
+        handleLogout();
+        return;
+      }
+
       const data = await response.json();
       setStats(data);
     } catch (err) {
@@ -292,7 +329,11 @@ function DashboardContent() {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [token]);
+  }, [token, API_URL]);
+
+  useEffect(() => { 
+    if (token) fetchStats(); 
+  }, [token, fetchStats]);
 
   const handleConnectTelegram = async () => {
     if (!token || isTelegramLoading) return;
@@ -371,6 +412,14 @@ function DashboardContent() {
             <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 group-hover:text-white">Оновити</span>
             <RotateCw className={`w-4 h-4 text-gray-400 group-hover:text-amber-500 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
+
+          <button 
+            onClick={handleLogout}
+            className="flex items-center gap-2 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 rounded-xl border border-red-500/20 text-red-500 text-[10px] font-black uppercase transition-all"
+          >
+            <X className="w-3 h-3" />
+            Вийти
+          </button>
         </div>
       </header>
 
@@ -408,7 +457,7 @@ function DashboardContent() {
 }
 
 // --- ГОЛОВНИЙ ЕКСПОРТ (Обгортка) ---
-export default function Dashboard() {
+export default function DashboardPage() { // Зміни назву тут
   return (
     <div className="min-h-screen bg-[#050505] text-white selection:bg-blue-500/30">
       <Suspense fallback={
