@@ -33,7 +33,7 @@ export function Navbar() {
             variant="default" 
             className="rounded-xl px-8 py-6 text-lg font-bold shadow-lg hover:shadow-primary/20 transition-all active:scale-95"
           >
-            <Link href="http://localhost:3001/auth/google"> {/* URL твого бекенду */}
+            <Link href="https://dil-do-production.up.railway.app/auth/google"> {/* URL твого бекенду */}
               Логін
             </Link>
           </Button>
