@@ -79,7 +79,7 @@ export class AuthController {
     });
 
     const userName = user.firstName || user.lastName || 'Друже';
-    const frontendUrl = `http://localhost:3000/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
+    const frontendUrl = `https://dil-do-production.up.railway.app/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
 
     return res.redirect(frontendUrl);
   }
