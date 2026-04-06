@@ -390,39 +390,32 @@ function DashboardContent() {
           </p>
         </div>
         
-        <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-          {/* 1. Кнопка Telegram (Підключити/Підключено) */}
+        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+          {/* 1. Кнопка Telegram — тепер займає гнучку частину, але не все життя */}
           <button 
             onClick={handleConnectTelegram} 
             disabled={isTelegramLoading}
-            title="Підключити Telegram Bot" // Підказка при наведенні
-            // h-14 md:h-16 і w-full md:w-auto — для однакового розміру
-            className="group flex items-center gap-3 justify-center px-6 h-14 md:h-16 w-full md:w-auto bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] md:rounded-[22px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
+            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-4 h-14 md:h-16 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
           >
-            <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : 'transition-transform'}`} />
-            {/* text-base і tracking-wider — для кращого читання */}
-            <span className="text-base font-bold text-[#0088cc] md:inline">
-              {isTelegramLoading ? '...' : 'Bot'}
+            <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : ''}`} />
+            <span className="text-sm md:text-base font-bold text-[#0088cc]">
+              {isTelegramLoading ? '...' : 'Telegram Bot'}
             </span>
           </button>
 
-          {/* 2. Кнопка Оновити (Іконка) */}
+          {/* 2. Кнопка Оновити — фіксований розмір, щоб не "схудла" */}
           <button 
             onClick={() => fetchStats(true)} 
             disabled={loading || isRefreshing}
-            title="Оновити дані"
-            // Квадратна кнопка
-            className="flex items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] md:rounded-[20px] border border-white/10 transition-all active:scale-95 disabled:opacity-50"
+            className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
           >
-            <RotateCw className={`w-6 h-6 text-gray-400 group-hover:text-amber-500 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+            <RotateCw className={`w-6 h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
           
-          {/* 3. Кнопка Вийти (Іконка, червона) */}
+          {/* 3. Кнопка Вийти — так само фіксована і помітна */}
           <button 
             onClick={handleLogout}
-            title="Вийти з акаунта"
-            // Квадратна кнопка, червоний акцент
-            className="flex items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] md:rounded-[20px] border border-red-500/20 transition-all active:scale-95"
+            className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] border border-red-500/20 transition-all active:scale-95"
           >
             <X className="w-6 h-6 text-red-500" />
           </button>
