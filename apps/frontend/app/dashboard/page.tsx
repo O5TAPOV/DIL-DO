@@ -271,6 +271,7 @@ const CustomSelect = ({ value, onChange }: { value: SortOption; onChange: (v: So
 function DashboardContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
+  const API_URL = 'https://dil-do-production.up.railway.app';
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -281,7 +282,7 @@ function DashboardContent() {
     if (!token) return;
     if (force) setIsRefreshing(true);
     try {
-      const url = `http://localhost:3001/auth/stats${force ? '?force=true' : ''}`;
+      const url = `${API_URL}/auth/stats${force ? '?force=true' : ''}`;
       const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       const data = await response.json();
       setStats(data);
@@ -298,7 +299,7 @@ function DashboardContent() {
     setIsTelegramLoading(true);
     
     try {
-      const response = await fetch('http://localhost:3001/auth/telegram-link', { 
+      const response = await fetch(`${API_URL}/auth/telegram-link`, { 
         headers: { Authorization: `Bearer ${token}` } 
       });
       
