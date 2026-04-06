@@ -59,9 +59,6 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
       );
     }
 
-    // Надсилаємо клавіатуру ще раз про всяк випадок
-    await ctx.reply('🔄 Зв’язуюсь із Google Classroom...', mainKeyboard());
-
     await notificationsService.sendTasksUpdate(
       telegramId,
       user.accessToken,

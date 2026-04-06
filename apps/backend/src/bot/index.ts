@@ -20,14 +20,28 @@ export const launchBot = () => {
   setBot(bot);
 
   // Мідлвар для логування (корисно для відладки в Railway)
-  bot.use((ctx, next) => {
-    console.log('--- НОВИЙ АПДЕЙТ ---');
+  bot.use(async (ctx, next) => {
+    const user = ctx.from;
+    const userName =
+      user?.username ||
+      `${user?.first_name || ''} ${user?.last_name || ''}`.trim() ||
+      'ID: ' + user?.id;
+
+    console.log(
+      `\n--- [${new Date().toLocaleTimeString('uk-UA')}] UPDATE FROM: ${userName} ---`,
+    );
     console.log('Тип:', ctx.updateType);
 
-    if (ctx.message && 'text' in ctx.message) {
-      console.log('Текст повідомлення:', `"${ctx.message.text}"`);
+    if (ctx.updateType === 'callback_query') {
+      // @ts-expect-error callbackQuery might not have data in some types
+      console.log('🔘 Натиснута кнопка:', ctx.callbackQuery.data);
+    } else if (ctx.message && 'text' in ctx.message) {
+      console.log('💬 Текст повідомлення:', `"${ctx.message.text}"`);
     }
-    return next();
+
+    const start = Date.now();
+    await next();
+    console.log(`✅ Оброблено за ${Date.now() - start}ms`);
   });
 
   // Реєструємо всі обробники з command.ts
