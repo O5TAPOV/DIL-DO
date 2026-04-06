@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback, Fragment, useMemo } from 'react';
+import { useState, useEffect, useCallback, Fragment, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -50,7 +50,6 @@ interface Stats {
 }
 
 // --- Модальне вікно для повного списку завдань ---
-
 const CourseTasksModal = ({ course, onClose }: { course: Course; onClose: () => void }) => (
   <AnimatePresence>
     <motion.div 
@@ -268,13 +267,14 @@ const CustomSelect = ({ value, onChange }: { value: SortOption; onChange: (v: So
   );
 };
 
-export default function Dashboard() {
+// --- ОСЬ ТУТ ГОЛОВНА ЗМІНА: Ми винесли логіку в окремий компонент ---
+function DashboardContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isTelegramLoading, setIsTelegramLoading] = useState(false); // Стан для бота
+  const [isTelegramLoading, setIsTelegramLoading] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('priority');
 
   const fetchStats = useCallback(async (force = false) => {
@@ -293,7 +293,6 @@ export default function Dashboard() {
     }
   }, [token]);
 
-  // --- НОВА ФУНКЦІЯ: Підключення Telegram ---
   const handleConnectTelegram = async () => {
     if (!token || isTelegramLoading) return;
     setIsTelegramLoading(true);
@@ -306,8 +305,6 @@ export default function Dashboard() {
       const data = await response.json();
       
       if (data.link) {
-        // Відкриваємо в новій вкладці
-        // '_blank' змусить браузер відкрити нове вікно
         window.open(data.link, '_blank', 'noopener,noreferrer');
       }
     } catch (err) { 
@@ -319,7 +316,6 @@ export default function Dashboard() {
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
-  // --- Сортування (без змін) ---
   const sortedCourses = useMemo(() => {
     if (!stats?.detailedCourses) return [];
     return [...stats.detailedCourses].sort((a, b) => {
@@ -340,76 +336,87 @@ export default function Dashboard() {
   }, [stats?.detailedCourses, sortBy]);
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white selection:bg-blue-500/30">
-      <div className="max-w-7xl mx-auto p-6 md:p-12">
-        <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-6">
-          <div>
-            <h1 className="text-5xl font-black tracking-tighter bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">Твій прогрес</h1>
-            <p className="text-gray-500 font-bold uppercase tracking-[0.3em] text-[10px] mt-2">Система управління навчанням DIL-DO</p>
-          </div>
-          
-          <div className="flex items-center gap-3 w-full md:w-auto">
-            {/* КНОПКА TELEGRAM */}
-            <button 
-              onClick={handleConnectTelegram} 
-              disabled={isTelegramLoading} 
-              className="group flex items-center gap-3 px-6 py-4 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[22px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
-            >
-              <div className="flex flex-col items-end">
-                <span className="text-[10px] font-black uppercase text-[#0088cc] leading-none">
-                  {isTelegramLoading ? 'З’єднуємо...' : 'Підключити'}
+    <div className="max-w-7xl mx-auto p-6 md:p-12">
+      <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-6">
+        <div>
+          <h1 className="text-5xl font-black tracking-tighter bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">Твій прогрес</h1>
+          <p className="text-gray-500 font-bold uppercase tracking-[0.3em] text-[10px] mt-2">Система управління навчанням DIL-DO</p>
+        </div>
+        
+        <div className="flex items-center gap-3 w-full md:w-auto">
+          <button 
+            onClick={handleConnectTelegram} 
+            disabled={isTelegramLoading} 
+            className="group flex items-center gap-3 px-6 py-4 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[22px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
+          >
+            <div className="flex flex-col items-end">
+              <span className="text-[10px] font-black uppercase text-[#0088cc] leading-none">
+                {isTelegramLoading ? 'З’єднуємо...' : 'Підключити'}
+              </span>
+              {!isTelegramLoading && (
+                <span className="text-[8px] font-bold text-[#0088cc]/60 uppercase tracking-tighter">
+                  Telegram Bot
                 </span>
-                {!isTelegramLoading && (
-                  <span className="text-[8px] font-bold text-[#0088cc]/60 uppercase tracking-tighter">
-                    Telegram Bot
-                  </span>
-                )}
-              </div>
-              <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : 'group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform'}`} />
-            </button>
+              )}
+            </div>
+            <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : 'group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform'}`} />
+          </button>
 
-            {/* КНОПКА ОНОВИТИ */}
-            <button 
-              onClick={() => fetchStats(true)} 
-              disabled={loading || isRefreshing}
-              className="group flex items-center gap-3 px-6 py-4 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
-            >
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 group-hover:text-white">Оновити</span>
-              <RotateCw className={`w-4 h-4 text-gray-400 group-hover:text-amber-500 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
-            </button>
-          </div>
-        </header>
+          <button 
+            onClick={() => fetchStats(true)} 
+            disabled={loading || isRefreshing}
+            className="group flex items-center gap-3 px-6 py-4 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
+          >
+            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 group-hover:text-white">Оновити</span>
+            <RotateCw className={`w-4 h-4 text-gray-400 group-hover:text-amber-500 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+          </button>
+        </div>
+      </header>
 
-        {loading ? <StatsSkeleton /> : (
-          <div className="space-y-16">
-            <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              <StatCard title="Курси" value={stats?.courses} icon={BookOpen} color="bg-blue-600" />
-              <StatCard title="Дедлайни" value={stats?.deadlines} icon={Calendar} color="bg-red-600" />
-              <StatCard title="Успішність" value={stats ? `${stats.efficiency}%` : '0%'} icon={Zap} color="bg-amber-500" showProgress progress={stats?.efficiency} />
-            </section>
+      {loading ? <StatsSkeleton /> : (
+        <div className="space-y-16">
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <StatCard title="Курси" value={stats?.courses} icon={BookOpen} color="bg-blue-600" />
+            <StatCard title="Дедлайни" value={stats?.deadlines} icon={Calendar} color="bg-red-600" />
+            <StatCard title="Успішність" value={stats ? `${stats.efficiency}%` : '0%'} icon={Zap} color="bg-amber-500" showProgress progress={stats?.efficiency} />
+          </section>
 
-            <section>
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-blue-500/10 rounded-2xl flex items-center justify-center border border-blue-500/20">
-                    <LayoutGrid className="w-5 h-5 text-blue-500" />
-                  </div>
-                  <h2 className="text-3xl font-black tracking-tight uppercase">Дисципліни</h2>
+          <section>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 bg-blue-500/10 rounded-2xl flex items-center justify-center border border-blue-500/20">
+                  <LayoutGrid className="w-5 h-5 text-blue-500" />
                 </div>
-                <CustomSelect value={sortBy} onChange={setSortBy} />
+                <h2 className="text-3xl font-black tracking-tight uppercase">Дисципліни</h2>
               </div>
+              <CustomSelect value={sortBy} onChange={setSortBy} />
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <AnimatePresence mode="popLayout">
-                  {sortedCourses.map((course) => (
-                    <CourseCard key={course.id} course={course} />
-                  ))}
-                </AnimatePresence>
-              </div>
-            </section>
-          </div>
-        )}
-      </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <AnimatePresence mode="popLayout">
+                {sortedCourses.map((course) => (
+                  <CourseCard key={course.id} course={course} />
+                ))}
+              </AnimatePresence>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- ГОЛОВНИЙ ЕКСПОРТ (Обгортка) ---
+export default function Dashboard() {
+  return (
+    <div className="min-h-screen bg-[#050505] text-white selection:bg-blue-500/30">
+      <Suspense fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <RotateCw className="w-8 h-8 text-blue-500 animate-spin" />
+        </div>
+      }>
+        <DashboardContent />
+      </Suspense>
     </div>
   );
 }
