@@ -1,8 +1,8 @@
-import { Context, Telegraf, NarrowedContext } from 'telegraf';
+import { Context, Telegraf, NarrowedContext, Markup } from 'telegraf';
 import { Update, CallbackQuery } from 'telegraf/types';
 import { PrismaClient } from '@prisma/client';
 import { NotificationsService } from './notifications/notifications.service';
-import { showProfile, handleTimeShift, clearIgnoreList } from './profile-logic'; // Не забудь додати імпорт
+import { showProfile, handleTimeShift, clearIgnoreList } from './profile-logic';
 import {
   showCoursesList,
   showCourseTasks,
@@ -12,30 +12,56 @@ import {
 const prisma = new PrismaClient();
 const notificationsService = new NotificationsService();
 
+// Тип для обробки колбеків (кнопок під повідомленнями)
 type CallbackCtx = NarrowedContext<
   Context<Update>,
   Update.CallbackQueryUpdate<CallbackQuery>
 >;
 
-export const registerHandlers = (bot: Telegraf<Context>) => {
-  // -- ТЕКСТОВІ КОМАНДИ (Клавіатура знизу) --
+/**
+ * Головна клавіатура, яка завжди має бути під рукою у юзера
+ */
+export const mainKeyboard = () => {
+  return Markup.keyboard([['Оновити хвости 🔄'], ['Мій профіль 👤']]).resize(); // resize робить кнопки компактними
+};
 
-  // Виправлено: тепер бот реагує на кнопку з емодзі
+export const registerHandlers = (bot: Telegraf<Context>) => {
+  // -- ТЕКСТОВІ КОМАНДИ (Нижня клавіатура) --
+
+  // Обробка натискання на "Мій профіль 👤"
   bot.hears(['Мій профіль 👤', /профіль/i], async (ctx) => {
-    await showProfile(ctx);
+    try {
+      await showProfile(ctx);
+    } catch (error) {
+      console.error('Помилка профілю:', error);
+      await ctx.reply('⚠️ Не вдалося відкрити профіль.');
+    }
   });
 
-  bot.hears(/Оновити хвости/i, async (ctx) => {
+  // Обробка натискання на "Оновити хвости 🔄"
+  bot.hears(['Оновити хвости 🔄', /хвости/i, /update/i], async (ctx) => {
     const telegramId = ctx.from.id.toString();
-    if (notificationsService.isSpamming(telegramId))
-      return ctx.reply('⏳ Зачекай 30 сек.');
+
+    await ctx.reply('🔄 Перевіряю Classroom...', mainKeyboard());
+
+    // Перевірка на спам (щоб не покласти Google API)
+    if (notificationsService.isSpamming(telegramId)) {
+      return ctx.reply('⏳ Зачекай трішки (кд 30 сек).');
+    }
 
     const user = await prisma.user.findFirst({
       where: { telegramId: BigInt(telegramId) },
     });
-    if (!user || !user.accessToken) return ctx.reply('❌ Залогінься на сайті!');
 
-    await ctx.reply('🔄 Перевіряю Classroom...');
+    if (!user || !user.accessToken) {
+      return ctx.reply(
+        '❌ Спочатку залогінься на сайті, щоб я мав доступ до Classroom!',
+      );
+    }
+
+    // Надсилаємо клавіатуру ще раз про всяк випадок
+    await ctx.reply('🔄 Зв’язуюсь із Google Classroom...', mainKeyboard());
+
     await notificationsService.sendTasksUpdate(
       telegramId,
       user.accessToken,
@@ -43,56 +69,61 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     );
   });
 
-  // -- INLINE КНОПКИ (CALLBACKS) --
+  // -- INLINE КНОПКИ (Callback Actions) --
 
-  // Відкриття профілю через інлайнову кнопку (якщо вона десь залишилась)
-  bot.action('open_profile', async (ctx) => {
-    await showProfile(ctx);
-    await (ctx as CallbackCtx).answerCbQuery?.();
-  });
-
-  // Логіка перемикання часу (+5хв, -1год і т.д.)
+  // Перемикання часу в профілі
   bot.action(/^time_shift:(-?\d+)$/, async (ctx) => {
     const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
     const shift = parseInt(mCtx.match[1], 10);
     await handleTimeShift(ctx, shift);
-    await mCtx.answerCbQuery?.();
+    await mCtx.answerCbQuery().catch(() => {}); // catch, щоб не падало, якщо запит застарів
   });
 
-  // Клік на "Налаштування ігнору"
+  // Відкриття списку курсів для ігнору
   bot.action('manage_ignore', async (ctx) => {
     await showCoursesList(ctx, 0);
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 
+  // Очищення всього ігнор-листа
   bot.action('clear_ignore', async (ctx) => {
     await clearIgnoreList(ctx);
+    await (ctx as CallbackCtx).answerCbQuery('Список очищено!').catch(() => {});
   });
 
+  // Навігація по сторінках курсів
   bot.action(/^ig_clist:(\d+)$/, async (ctx) => {
     const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
     const page = parseInt(mCtx.match[1], 10);
     await showCoursesList(ctx, page);
+    await mCtx.answerCbQuery().catch(() => {});
   });
 
+  // Вибір конкретного курсу
   bot.action(/^ig_c:(.+):(\d+)$/, async (ctx) => {
     const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
     const courseId = mCtx.match[1];
     const page = parseInt(mCtx.match[2], 10);
     await showCourseTasks(ctx, courseId, page);
+    await mCtx.answerCbQuery().catch(() => {});
   });
 
+  // Приховування конкретної таски (ігнор)
   bot.action(/^ig_h:(.+):(.+):(\d+)$/, async (ctx) => {
     const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
     const taskId = mCtx.match[1];
     const courseId = mCtx.match[2];
     const page = parseInt(mCtx.match[3], 10);
     await handleHideTask(ctx, taskId, courseId, page);
+    await mCtx.answerCbQuery('Додано в ігнор 🙈').catch(() => {});
   });
 
+  // "Заглушка" для тексту пагінації (щоб кнопка не "годинничком" висіла)
   bot.action('ignore_noop', async (ctx) => {
-    await (ctx as CallbackCtx).answerCbQuery?.();
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 
+  // Повернення до головного дайджесту
   bot.action('refresh_tasks', async (ctx) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId) return;
@@ -100,14 +131,21 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     const user = await prisma.user.findFirst({
       where: { telegramId: BigInt(telegramId) },
     });
+
     if (user?.accessToken) {
-      await ctx.editMessageText('🔄 Оновлюю дайджест...');
+      await ctx.editMessageText('🔄 Оновлюю дані...').catch(() => {});
       await notificationsService.sendTasksUpdate(
         telegramId,
         user.accessToken,
         true,
       );
     }
-    await (ctx as CallbackCtx).answerCbQuery?.();
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
+  });
+
+  // Виклик профілю через інлайн (якщо треба)
+  bot.action('open_profile', async (ctx) => {
+    await showProfile(ctx);
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 };
