@@ -1,5 +1,5 @@
 {
-  "name": "dil-do-monorepo",
+  "name": "dil-do",
   "private": true,
   "workspaces": [
     "backend",
@@ -7,12 +7,13 @@
   ],
   "scripts": {
     "install:all": "npm install",
+    "build:all": "npm run build -w backend && npm run build -w frontend",
     "build:backend": "npm run build -w backend",
     "build:frontend": "npm run build -w frontend",
     "start:backend": "npm run start:prod -w backend",
     "start:frontend": "npm run start -w frontend",
     "dev": "npx concurrently \"npm run start:dev -w backend\" \"npm run dev -w frontend\"",
-    "start": "npm run dev"
+    "start": "npx concurrently \"npm run start:prod -w backend\" \"npm run start -w frontend\""
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
