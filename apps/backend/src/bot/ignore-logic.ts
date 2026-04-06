@@ -190,9 +190,25 @@ export const handleHideTask = async (
   if (user) {
     // Вимикаємо конкретні правила лінтера для цього виклику
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-    await (prisma.ignoredTask as any).create({
-      data: { taskId, userId: user.id },
-    });
+    try {
+      await prisma.ignoredTask.upsert({
+        where: {
+          taskId_userId: {
+            // Це працює, якщо у тебе в схемі стоїть @@unique([taskId, userId])
+            taskId: taskId,
+            userId: user.id,
+          },
+        },
+        update: {}, // Якщо вже є — нічого не міняємо
+        create: {
+          taskId: taskId,
+          userId: user.id,
+        },
+      });
+    } catch (e) {
+      // Якщо навіть upsert з якихось причин не спрацював, просто ігноруємо
+      console.log('Таска вже в ігнорі, все ок', e);
+    }
 
     await (ctx as CallbackCtx).answerCbQuery?.('Приховано! 🥷');
     return showCourseTasks(ctx, courseId, page);

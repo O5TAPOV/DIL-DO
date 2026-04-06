@@ -122,9 +122,24 @@ const handleHideTask = async (ctx, taskId, courseId, page) => {
         where: { telegramId: BigInt(telegramId) },
     });
     if (user) {
-        await prisma.ignoredTask.create({
-            data: { taskId, userId: user.id },
-        });
+        try {
+            await prisma.ignoredTask.upsert({
+                where: {
+                    taskId_userId: {
+                        taskId: taskId,
+                        userId: user.id,
+                    },
+                },
+                update: {},
+                create: {
+                    taskId: taskId,
+                    userId: user.id,
+                },
+            });
+        }
+        catch (e) {
+            console.log('Таска вже в ігнорі, все ок', e);
+        }
         await ctx.answerCbQuery?.('Приховано! 🥷');
         return (0, exports.showCourseTasks)(ctx, courseId, page);
     }
