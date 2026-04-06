@@ -41,7 +41,7 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
                 },
             });
             for (const user of usersToNotify) {
-                this.logger.log(`Надсилаю дайджест для: ${user.name || user.telegramId}`);
+                this.logger.log(`Надсилаю дайджест для: ${user.name || user.telegramId?.toString() || 'Unknown'}`);
                 await this.sendTasksUpdate(user.telegramId.toString(), user.accessToken, false);
             }
         }
@@ -74,30 +74,54 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
             });
             if (!userRecord)
                 return;
+            const userName = userRecord.name || telegramId;
             const ignoredTasks = userRecord.ignoredTasks || [];
             const ignoredTaskIds = ignoredTasks.map((t) => t.taskId);
             const auth = new googleapis_1.google.auth.OAuth2();
             auth.setCredentials({ access_token: accessToken });
             const classroom = googleapis_1.google.classroom({ version: 'v1', auth });
-            const coursesRes = await classroom.courses.list({
-                courseStates: ['ACTIVE'],
-            });
-            const courses = coursesRes.data.courses || [];
-            let treeMessage = '';
-            let totalTasks = 0;
-            const coursesWithTasks = [];
-            for (const course of courses) {
-                const worksRes = await classroom.courses.courseWork.list({
-                    courseId: course.id,
+            let coursesRes;
+            try {
+                const response = await classroom.courses.list({
+                    courseStates: ['ACTIVE'],
                 });
-                const works = worksRes.data.courseWork || [];
-                const filteredWorks = works.filter((task) => task.id && !ignoredTaskIds.includes(task.id));
-                const upcomingTasks = filteredWorks.slice(0, 3);
-                if (upcomingTasks.length > 0) {
-                    coursesWithTasks.push({ ...course, upcomingTasks });
-                    totalTasks += upcomingTasks.length;
+                coursesRes = response;
+            }
+            catch (e) {
+                const errMsg = e instanceof Error ? e.message : String(e);
+                this.logger.error(`[API ERROR] Немає доступу до курсів юзера ${userName}: ${errMsg}`);
+                if (isManual) {
+                    await bot.telegram.sendMessage(telegramId, '❌ Google Classroom не дає доступ до списку курсів. Можливо, термін дії авторизації вичерпано.');
+                }
+                return;
+            }
+            const courses = coursesRes.data.courses || [];
+            const coursesWithTasks = [];
+            let totalTasks = 0;
+            for (const course of courses) {
+                try {
+                    const worksRes = await classroom.courses.courseWork.list({
+                        courseId: course.id,
+                    });
+                    const works = worksRes.data.courseWork ||
+                        [];
+                    const filteredWorks = works.filter((task) => task.id && !ignoredTaskIds.includes(task.id));
+                    const upcomingTasks = filteredWorks.slice(0, 3);
+                    if (upcomingTasks.length > 0) {
+                        coursesWithTasks.push({
+                            ...course,
+                            upcomingTasks,
+                        });
+                        totalTasks += upcomingTasks.length;
+                    }
+                }
+                catch (e) {
+                    const errMsg = e instanceof Error ? e.message : String(e);
+                    this.logger.warn(`[SKIP] Курс "${course.name || 'Unknown'}" недоступний для ${userName}: ${errMsg}`);
+                    continue;
                 }
             }
+            let treeMessage = '';
             if (coursesWithTasks.length === 0) {
                 treeMessage = '🎉 *Усі хвости закриті!*';
             }
@@ -124,13 +148,10 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
             ]);
             await bot.telegram.sendMessage(telegramId, header +
                 treeMessage +
-                (totalTasks > 0 ? `\n_Всього: ${totalTasks}_` : ''), {
-                parse_mode: 'Markdown',
-                ...keyboard,
-            });
+                (totalTasks > 0 ? `\n_Всього: ${totalTasks}_` : ''), { parse_mode: 'Markdown', ...keyboard });
         }
         catch (error) {
-            this.logger.error(`Помилка відправки: ${error}`);
+            this.logger.error(`[CRITICAL] Помилка відправки для ${telegramId}: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
     isSpamming(telegramId) {

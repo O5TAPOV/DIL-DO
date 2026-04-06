@@ -34,7 +34,6 @@ const registerHandlers = (bot) => {
         if (!user || !user.accessToken) {
             return ctx.reply('❌ Спочатку залогінься на сайті, щоб я мав доступ до Classroom!');
         }
-        await ctx.reply('🔄 Зв’язуюсь із Google Classroom...', (0, exports.mainKeyboard)());
         await notificationsService.sendTasksUpdate(telegramId, user.accessToken, true);
     });
     bot.action(/^time_shift:(-?\d+)$/, async (ctx) => {

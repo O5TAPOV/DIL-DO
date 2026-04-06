@@ -17,13 +17,22 @@ const launchBot = () => {
     }
     bot = new telegraf_1.Telegraf(token);
     (0, bot_instance_1.setBot)(bot);
-    bot.use((ctx, next) => {
-        console.log('--- НОВИЙ АПДЕЙТ ---');
+    bot.use(async (ctx, next) => {
+        const user = ctx.from;
+        const userName = user?.username ||
+            `${user?.first_name || ''} ${user?.last_name || ''}`.trim() ||
+            'ID: ' + user?.id;
+        console.log(`\n--- [${new Date().toLocaleTimeString('uk-UA')}] UPDATE FROM: ${userName} ---`);
         console.log('Тип:', ctx.updateType);
-        if (ctx.message && 'text' in ctx.message) {
-            console.log('Текст повідомлення:', `"${ctx.message.text}"`);
+        if (ctx.updateType === 'callback_query') {
+            console.log('🔘 Натиснута кнопка:', ctx.callbackQuery.data);
         }
-        return next();
+        else if (ctx.message && 'text' in ctx.message) {
+            console.log('💬 Текст повідомлення:', `"${ctx.message.text}"`);
+        }
+        const start = Date.now();
+        await next();
+        console.log(`✅ Оброблено за ${Date.now() - start}ms`);
     });
     (0, command_1.registerHandlers)(bot);
     bot.start(async (ctx) => {
