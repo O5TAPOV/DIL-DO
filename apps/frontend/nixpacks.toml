@@ -1,5 +1,5 @@
 [phases.setup]
-nixPkgs = ["nodejs_20"] # або 22, якщо юзаєш найновішу
+nixPkgs = ["nodejs"] # або 22, якщо юзаєш найновішу
 
 [phases.build]
 cmds = ["npm ci", "npm run build"]
