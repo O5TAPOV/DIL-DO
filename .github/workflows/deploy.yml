@@ -16,6 +16,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          # ПРИБРАЛИ cache: 'npm', щоб він не шукав лок-файл у корені
 
       - name: Install Railway CLI
         run: npm install -g @railway/cli
@@ -26,6 +27,8 @@ jobs:
           cd apps/backend
           npm install
           npm run build
+          # Перевіряємо, чи з'явився dist перед деплоєм
+          ls -a dist 
           railway up --service "DIL-DO Backend" -t ${{ secrets.RAILWAY_TOKEN }} --detach --ignore-gitignore
       
       # --- ФРОНТЕНД ---
@@ -34,6 +37,8 @@ jobs:
           cd apps/frontend
           npm install
           npm run build
+          # Перевіряємо, чи з'явився .next перед деплоєм
+          ls -a .next
           railway up --service "DIL-DO Frontend" -t ${{ secrets.RAILWAY_TOKEN }} --detach --ignore-gitignore
         env:
           NEXT_PUBLIC_API_URL: https://dil-do-backend.up.railway.app
