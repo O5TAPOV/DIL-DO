@@ -1,0 +1,29 @@
+name: Deploy to Railway
+
+on:
+  push:
+    branches:
+      - main
+      
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Deploy Backend
+        run: railway up --service "DIL-DO Backend" -t ${{ secrets.RAILWAY_TOKEN }}
+        working-directory: ./apps/backend
+
+      - name: Deploy Frontend
+        run: railway up --service "DIL-DO Frontend" -t ${{ secrets.RAILWAY_TOKEN }}
+        working-directory: ./apps/frontend
