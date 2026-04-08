@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -16,14 +16,35 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm' # Кешування пришвидшить наступні білди
+
+      - name: Install Dependencies
+        run: npm install
+
+      # --- ЗБІРКА БЕКЕНДУ ---
+      - name: Build Backend
+        run: |
+          cd apps/backend
+          npm install
+          npm run build
+      
+      # --- ЗБІРКА ФРОНТЕНДУ ---
+      - name: Build Frontend
+        run: |
+          cd apps/frontend
+          npm install
+          npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://dil-do-backend.up.railway.app # Якщо треба при білді
 
       - name: Install Railway CLI
         run: npm install -g @railway/cli
 
+      # Тепер ми деплоїмо РАЗОМ із зібраними папками
       - name: Deploy Backend
-        run: railway up --service "DIL-DO Backend" -t ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service "DIL-DO Backend" -t ${{ secrets.RAILWAY_TOKEN }} --detach
         working-directory: ./apps/backend
 
       - name: Deploy Frontend
-        run: railway up --service "DIL-DO Frontend" -t ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service "DIL-DO Frontend" -t ${{ secrets.RAILWAY_TOKEN }} --detach
         working-directory: ./apps/frontend
