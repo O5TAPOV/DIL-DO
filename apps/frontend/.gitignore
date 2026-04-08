@@ -2,8 +2,6 @@
 
 # dependencies
 node_modules/
-apps/backend/dist/
-apps/frontend/.next/
 .env
 /.pnp
 .pnp.*

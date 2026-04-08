@@ -1,6 +1,4 @@
 ﻿node_modules/
-.next/
-dist/
 .env
 supabase-password.txt
 arhitecture.txt
