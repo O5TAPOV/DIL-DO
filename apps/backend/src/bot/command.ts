@@ -39,25 +39,37 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   // Обробка натискання на "Оновити хвости 🔄"
+  // Обробка натискання на "Оновити хвости 🔄"
   bot.hears(['Оновити хвости 🔄', /хвости/i, /update/i], async (ctx) => {
     const telegramId = ctx.from.id.toString();
 
-    await ctx.reply('🔄 Перевіряю Classroom...', mainKeyboard());
-
-    // Перевірка на спам (щоб не покласти Google API)
+    // Перевірка на спам
     if (notificationsService.isSpamming(telegramId)) {
-      return ctx.reply('⏳ Зачекай трішки (кд 30 сек).');
+      return ctx.reply('⏳ Зачекай трішки, я не залізна машина (кд 30 сек).');
     }
 
     const user = await prisma.user.findFirst({
       where: { telegramId: BigInt(telegramId) },
     });
 
+    // --- ОНОВЛЕНИЙ БЛОК ПЕРЕВІРКИ ---
     if (!user || !user.accessToken) {
       return ctx.reply(
-        '❌ Спочатку залогінься на сайті, щоб я мав доступ до Classroom!',
+        '🔧 **DIL-DO пройшов через технічне покращення!**\n\n' +
+          'Щоб ми знову могли синхронізувати твої дедлайни з Classroom, потрібно оновити авторизацію. Це швидко, обіцяю! 👇',
+        Markup.inlineKeyboard([
+          [
+            Markup.button.url(
+              '🚀 Авторизуватися на сайті',
+              'https://dil-do.up.railway.app/',
+            ),
+          ],
+        ]),
       );
     }
+    // -------------------------------
+
+    await ctx.reply('🔄 Перевіряю Classroom...', mainKeyboard());
 
     await notificationsService.sendTasksUpdate(
       telegramId,

@@ -252,6 +252,56 @@ export class AuthController {
     }
   }
 
+  @Get('refresh')
+  async refreshToken(@Headers('authorization') authHeader: string) {
+    const oldAccessToken = authHeader?.split(' ')[1];
+    if (!oldAccessToken) {
+      return { error: 'No token provided' }; // Тут краще кидати HttpException(401), але для початку піде і так
+    }
+
+    // 1. Шукаємо юзера за старим (навіть простроченим) accessToken
+    // ВАЖЛИВО: Тобі треба буде додати цей метод у UsersService!
+    const user = await this.usersService.findByAccessToken(oldAccessToken);
+
+    if (!user || !user.refreshToken) {
+      return { error: 'User or refresh token not found. Please login again.' };
+    }
+
+    try {
+      // 2. Налаштовуємо клієнт Google
+      const oauth2Client = new google.auth.OAuth2(
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_CLIENT_SECRET,
+      );
+
+      // 3. Віддаємо йому наш refreshToken з бази
+      oauth2Client.setCredentials({
+        refresh_token: user.refreshToken,
+      });
+
+      // 4. Просимо Google магічним чином оновити токени
+      const { credentials } = await oauth2Client.refreshAccessToken();
+
+      // --- ДОДАЄМО ЦЮ ПЕРЕВІРКУ ТУТ ---
+      if (!credentials.access_token) {
+        throw new Error('Google failed to provide a new access token');
+      }
+      // -------------------------------
+
+      // 5. Оновлюємо новий accessToken в базі даних
+      await this.usersService.updateAccessToken(
+        user.id,
+        credentials.access_token, // Тепер TS спокійний, бо ми перевірили його вище
+      );
+
+      // 6. Віддаємо новий токен на фронтенд
+      return { accessToken: credentials.access_token };
+    } catch (error) {
+      console.error('Failed to refresh token via Google:', error);
+      return { error: 'Failed to refresh token' };
+    }
+  }
+
   @Get('telegram-link')
   async getTelegramLink(@Headers('authorization') authHeader: string) {
     const token = authHeader?.split(' ')[1];

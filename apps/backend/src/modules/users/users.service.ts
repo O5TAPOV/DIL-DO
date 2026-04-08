@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, User } from '@prisma/client'; // Додали імпорт типу User
 
 @Injectable()
 export class UsersService {
@@ -15,7 +15,6 @@ export class UsersService {
   }) {
     const fullName = `${userData.firstName} ${userData.lastName}`.trim();
 
-    // Додаємо await, щоб заспокоїти ESLint (require-await)
     return await this.prisma.user.upsert({
       where: { email: userData.email },
       update: {
@@ -35,6 +34,26 @@ export class UsersService {
         accessToken: userData.accessToken,
         refreshToken: userData.refreshToken,
       },
+    });
+  }
+
+  // --- ДОДАНІ НОВІ МЕТОДИ ---
+
+  // 1. Шукаємо юзера за його поточним Access Token
+  async findByAccessToken(accessToken: string): Promise<User | null> {
+    return await this.prisma.user.findFirst({
+      where: { accessToken: accessToken },
+    });
+  }
+
+  // 2. Оновлюємо Access Token після успішного рефрешу через Google
+  async updateAccessToken(
+    userId: string,
+    newAccessToken: string,
+  ): Promise<User> {
+    return await this.prisma.user.update({
+      where: { id: userId },
+      data: { accessToken: newAccessToken },
     });
   }
 }
