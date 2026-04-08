@@ -27,6 +27,7 @@ jobs:
           cd apps/backend
           npm install
           npm run build
+          ls -R dist
       
       # --- ЗБІРКА ФРОНТЕНДУ ---
       - name: Build Frontend
@@ -42,7 +43,7 @@ jobs:
 
       # Тепер ми деплоїмо РАЗОМ із зібраними папками
       - name: Deploy Backend
-        run: railway up --service "DIL-DO Backend" -t ${{ secrets.RAILWAY_TOKEN }} --detach --ignore-gitignore
+        run: railway up --service "DIL-DO Backend" -t ${{ secrets.RAILWAY_TOKEN }} --path ./apps/backend --detach --ignore-gitignore
         working-directory: ./apps/backend
 
       - name: Deploy Frontend
