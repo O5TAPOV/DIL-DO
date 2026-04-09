@@ -79,6 +79,11 @@ export class AuthController {
   async googleAuthRedirect(@Req() req: GoogleRequest, @Res() res: Response) {
     const { user } = req;
 
+    console.log('[Auth] googleAuthRedirect — passport user received:');
+    console.log('  email:', user?.email ?? 'MISSING');
+    console.log('  accessToken:', user?.accessToken ? 'YES' : 'NO');
+    console.log('  refreshToken:', user?.refreshToken ? 'YES' : 'NO');
+
     await this.usersService.findOrCreateUser({
       email: user.email,
       firstName: user.firstName || '',
