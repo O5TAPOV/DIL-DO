@@ -122,10 +122,12 @@ export class AuthController {
     auth.setCredentials({
       access_token: token,
       refresh_token: user?.refreshToken,
+      expiry_date: 1, // Force expiry check: treat token as expired so we always validate
     });
 
     auth.on('tokens', (tokens) => {
       if (tokens.access_token && user) {
+        console.log('[Auth] Auto-refresh triggered via token event, updating DB...');
         this.usersService
           .updateAccessToken(user.id, tokens.access_token)
           .catch((err) =>
@@ -133,6 +135,37 @@ export class AuthController {
           );
       }
     });
+
+    // Proactively refresh the access token before making any API calls.
+    // Setting expiry_date to 1 above ensures isTokenExpiring() returns true,
+    // so refreshAccessToken() is always attempted when a refresh_token is present.
+    if (user?.refreshToken) {
+      try {
+        console.log('[Auth] Access token may be expired — attempting proactive refresh...');
+        const { credentials } = await auth.refreshAccessToken();
+        console.log('[Auth] Token refreshed successfully.');
+
+        auth.setCredentials(credentials);
+
+        if (credentials.access_token && user) {
+          await this.usersService
+            .updateAccessToken(user.id, credentials.access_token)
+            .catch((err) => console.error('[Auth] DB Update Error (proactive refresh):', err));
+        }
+      } catch (refreshErr) {
+        console.error('[Auth] Proactive token refresh failed:', refreshErr);
+        // Fall through and attempt the API call with the original token.
+        // If it is truly expired the catch block below will surface a 401.
+        auth.setCredentials({
+          access_token: token,
+          refresh_token: user.refreshToken,
+        });
+      }
+    } else {
+      console.log('[Auth] No refresh token available — using access token as-is.');
+      // Reset credentials without the fake expiry_date so the token is used directly.
+      auth.setCredentials({ access_token: token });
+    }
 
     try {
       const classroom = google.classroom({ version: 'v1', auth });
