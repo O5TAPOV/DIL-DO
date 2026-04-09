@@ -25,10 +25,31 @@ export const NearestDeadlineCard = ({ courses }: { courses: Course[] }) => {
     if (allTasks.length === 0) return null;
 
     return allTasks.sort((a, b) => {
+      // 1. Пріоритет №1: Прострочені (isOverdue)
       if (a.task.isOverdue && !b.task.isOverdue) return -1;
       if (!a.task.isOverdue && b.task.isOverdue) return 1;
+
+      // 2. Пріоритет №2: Найближчі за датою (якщо обидва не прострочені або обидва прострочені)
+      if (a.task.dueDate && b.task.dueDate) {
+        const dateA = parseDate(a.task.dueDate);
+        const dateB = parseDate(b.task.dueDate);
+        return dateA.getTime() - dateB.getTime();
+      }
+
+      // 3. Пріоритет №3: Завдання з датою важливіші за завдання "Без дедлайну"
+      if (a.task.dueDate && !b.task.dueDate) return -1;
+      if (!a.task.dueDate && b.task.dueDate) return 1;
+
       return 0;
     })[0];
+  };
+
+  // Допоміжна функція для парсингу дати формату "DD.MM"
+  const parseDate = (dateStr: string) => {
+    const [day, month] = dateStr.split('.').map(Number);
+    const now = new Date();
+    // Створюємо об'єкт дати для поточного року
+    return new Date(now.getFullYear(), month - 1, day, 23, 59);
   };
 
   const urgentItem = getMostUrgentTask();
