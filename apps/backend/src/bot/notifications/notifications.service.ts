@@ -150,26 +150,54 @@ export class NotificationsService {
 
       for (const course of courses) {
         try {
+          const courseId = course.id!;
+
+          // 1. Отримуємо всі завдання курсу
           const worksRes = await classroom.courses.courseWork.list({
-            courseId: course.id!,
+            courseId,
           });
           const works = worksRes.data.courseWork || [];
+
+          // 2. Отримуємо ТВОЇ здані роботи
+          // ФІКС: використовуємо userId замість studentId і додаємо courseWorkId: '-'
+          const submissionsRes =
+            await classroom.courses.courseWork.studentSubmissions.list({
+              courseId,
+              courseWorkId: '-',
+              userId: 'me',
+            });
+
+          const submissions = submissionsRes.data.studentSubmissions || [];
+
+          // Створюємо список ID зданих завдань з типізацією
+          const completedTaskIds: string[] = submissions
+            .filter((s) => s.state === 'TURNED_IN' || s.state === 'RETURNED')
+            .map((s) => s.courseWorkId)
+            .filter((id): id is string => !!id); // Відсіюємо можливі undefined
+
           const ignoredTaskIds = userRecord.ignoredTasks.map((t) => t.taskId);
 
+          // 3. Фільтруємо: не в ігнорі і НЕ в списку зданих
           const filteredWorks = works.filter(
-            (t) => t.id && !ignoredTaskIds.includes(t.id),
+            (t) =>
+              t.id &&
+              !ignoredTaskIds.includes(t.id) &&
+              !completedTaskIds.includes(t.id),
           );
+
           const upcomingTasks = filteredWorks.slice(0, 3);
 
           if (upcomingTasks.length > 0) {
-            // Тут використовуємо тип, щоб не було unsafe assignment
             coursesWithTasks.push({
               ...course,
               upcomingTasks,
             } as CourseWithTasks);
             totalTasksCount += upcomingTasks.length;
           }
-        } catch {
+        } catch (err) {
+          this.logger.error(
+            `Помилка курсу ${course.name}: ${err instanceof Error ? err.message : String(err)}`,
+          );
           continue;
         }
       }

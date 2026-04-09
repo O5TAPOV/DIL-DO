@@ -120,12 +120,25 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
             let totalTasksCount = 0;
             for (const course of courses) {
                 try {
+                    const courseId = course.id;
                     const worksRes = await classroom.courses.courseWork.list({
-                        courseId: course.id,
+                        courseId,
                     });
                     const works = worksRes.data.courseWork || [];
+                    const submissionsRes = await classroom.courses.courseWork.studentSubmissions.list({
+                        courseId,
+                        courseWorkId: '-',
+                        userId: 'me',
+                    });
+                    const submissions = submissionsRes.data.studentSubmissions || [];
+                    const completedTaskIds = submissions
+                        .filter((s) => s.state === 'TURNED_IN' || s.state === 'RETURNED')
+                        .map((s) => s.courseWorkId)
+                        .filter((id) => !!id);
                     const ignoredTaskIds = userRecord.ignoredTasks.map((t) => t.taskId);
-                    const filteredWorks = works.filter((t) => t.id && !ignoredTaskIds.includes(t.id));
+                    const filteredWorks = works.filter((t) => t.id &&
+                        !ignoredTaskIds.includes(t.id) &&
+                        !completedTaskIds.includes(t.id));
                     const upcomingTasks = filteredWorks.slice(0, 3);
                     if (upcomingTasks.length > 0) {
                         coursesWithTasks.push({
@@ -135,7 +148,8 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
                         totalTasksCount += upcomingTasks.length;
                     }
                 }
-                catch {
+                catch (err) {
+                    this.logger.error(`Помилка курсу ${course.name}: ${err instanceof Error ? err.message : String(err)}`);
                     continue;
                 }
             }
