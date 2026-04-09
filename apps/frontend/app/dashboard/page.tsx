@@ -343,18 +343,26 @@ function DashboardContent() {
     setIsTelegramLoading(true);
     
     try {
-      // ВИКОРИСТОВУЄМО РОЗУМНИЙ ФЕТЧ
       const response = await fetchWithAuth('/auth/telegram-link');
       
-      if (!response || !response.ok) return;
+      // Якщо бекенд повернув помилку (юзер не знайдений)
+      if (!response || !response.ok) {
+        console.error('Помилка авторизації або юзер не знайдений');
+        // Якщо 401 — fetchWithAuth має сам редиректнути, 
+        // але про всяк випадок додамо ручний вихід, якщо токен "лівий"
+        handleLogout(); 
+        return;
+      }
       
       const data = await response.json();
       
       if (data.link) {
         window.open(data.link, '_blank', 'noopener,noreferrer');
+      } else {
+        console.warn('Лінк не прийшов:', data);
       }
     } catch (err) { 
-      console.error('Помилка:', err);
+      console.error('Помилка запиту:', err);
     } finally { 
       setIsTelegramLoading(false); 
     }
