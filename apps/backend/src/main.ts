@@ -1,21 +1,29 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { launchBot } from './bot';
-import { execSync } from 'child_process';
+import { prisma } from './prisma/prisma.client';
 
 async function bootstrap() {
-  // Auto-sync database scheme in case Railway ignores migrations
-  try {
-    const dbUrl = process.env.DATABASE_URL || '';
-    console.log('🔄 Railway DB URL starts with:', dbUrl.substring(0, 30) + '...');
-    console.log('🔄 Running database sync (npx prisma db push)...');
-    execSync('npx prisma db push --accept-data-loss', { stdio: 'inherit' });
-    console.log('✅ Database sync completed!');
-  } catch (error) {
-    console.error('❌ Failed to run database sync at startup:', error);
-  }
-
   const app = await NestFactory.create(AppModule);
+
+  // План Б: Якщо міграція не спрацювала, примусово створюємо таблицю через Raw SQL
+  try {
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "IgnoredCourse" (
+        "id" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "courseId" TEXT NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "IgnoredCourse_pkey" PRIMARY KEY ("id")
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "IgnoredCourse_userId_courseId_key" ON "IgnoredCourse"("userId", "courseId");
+    `);
+    console.log('✅ Checked/Created IgnoredCourse via Raw SQL');
+  } catch (err) {
+    console.error('❌ DB Fallback Check failed:', err);
+  }
 
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 

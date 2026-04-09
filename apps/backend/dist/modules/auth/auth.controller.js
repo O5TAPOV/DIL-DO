@@ -161,13 +161,12 @@ let AuthController = class AuthController {
         }
         catch (error) {
             console.error('Classroom API Error:', error);
-            if (error &&
-                typeof error === 'object' &&
-                'code' in error &&
-                error.code === 401) {
+            const errObj = error;
+            const status = errObj?.status || errObj?.response?.status || errObj?.code;
+            if (status == 401) {
                 throw new common_1.UnauthorizedException('Google session expired');
             }
-            return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [], hiddenCourses: [] };
+            throw new common_1.HttpException(errObj?.message || 'Internal Server Error fetching Google Classroom via Prisma/Auth', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
     async refreshToken(authHeader) {
