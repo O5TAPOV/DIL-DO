@@ -1,1 +1,0 @@
-{"version":3,"file":"bot-instance.js","sourceRoot":"","sources":["../../src/bot/bot-instance.ts"],"names":[],"mappings":";;;AAGA,IAAI,GAAkB,CAAC;AAEhB,MAAM,MAAM,GAAG,CAAC,WAA0B,EAAE,EAAE;IACnD,GAAG,GAAG,WAAW,CAAC;AACpB,CAAC,CAAC;AAFW,QAAA,MAAM,UAEjB;AAEK,MAAM,MAAM,GAAG,GAAG,EAAE;IACzB,OAAO,GAAG,CAAC;AACb,CAAC,CAAC;AAFW,QAAA,MAAM,UAEjB"}
