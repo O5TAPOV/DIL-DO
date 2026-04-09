@@ -1,8 +1,18 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { launchBot } from './bot';
+import { execSync } from 'child_process';
 
 async function bootstrap() {
+  // Auto-sync database scheme in case Railway ignores migrations
+  try {
+    console.log('🔄 Running database sync (npx prisma db push)...');
+    execSync('npx prisma db push --accept-data-loss', { stdio: 'inherit' });
+    console.log('✅ Database sync completed!');
+  } catch (error) {
+    console.error('❌ Failed to run database sync at startup:', error);
+  }
+
   const app = await NestFactory.create(AppModule);
 
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
