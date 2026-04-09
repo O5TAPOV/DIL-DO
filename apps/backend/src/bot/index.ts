@@ -36,7 +36,6 @@ export const launchBot = () => {
     console.log(
       `\n--- [${new Date().toLocaleTimeString('uk-UA')}] UPDATE FROM: ${userName} ---`,
     );
-    console.log(`Тип чату: ${chatType} | ID чату: ${chatId}`);
     console.log('Тип апдейту:', ctx.updateType);
 
     if (ctx.updateType === 'callback_query') {
