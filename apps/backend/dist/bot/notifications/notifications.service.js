@@ -80,13 +80,11 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
                 where: { telegramId: BigInt(telegramId) },
                 include: { ignoredTasks: true },
             });
-            if (!userRecord)
+            if (!userRecord || !userRecord.refreshToken)
                 return;
             const auth = new googleapis_1.google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
-            auth.setCredentials({
-                access_token: accessToken,
-                refresh_token: userRecord.refreshToken,
-            });
+            auth.setCredentials({ refresh_token: userRecord.refreshToken });
+            await auth.refreshAccessToken();
             auth.on('tokens', (tokens) => {
                 if (tokens.access_token) {
                     this.prisma.user

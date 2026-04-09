@@ -90,17 +90,18 @@ export class NotificationsService {
         include: { ignoredTasks: true },
       });
 
-      if (!userRecord) return;
+      if (!userRecord || !userRecord.refreshToken) return; // Додав перевірку на refreshToken
 
       const auth = new google.auth.OAuth2(
         process.env.GOOGLE_CLIENT_ID,
         process.env.GOOGLE_CLIENT_SECRET,
       );
 
-      auth.setCredentials({
-        access_token: accessToken,
-        refresh_token: userRecord.refreshToken,
-      });
+      // ВИПРАВЛЕНО: використовуємо userRecord
+      auth.setCredentials({ refresh_token: userRecord.refreshToken });
+
+      // ВИПРАВЛЕНО: прибрав запис у змінну credentials, яка не використовується
+      await auth.refreshAccessToken();
 
       // Авто-рефреш: якщо токен оновиться, записуємо в базу
       auth.on('tokens', (tokens) => {

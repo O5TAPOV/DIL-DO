@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaClient, User } from '@prisma/client'; // Додали імпорт типу User
+import { google } from 'googleapis';
 
 @Injectable()
 export class UsersService {
@@ -60,17 +61,33 @@ export class UsersService {
 
   // 1. Шукаємо юзера за його поточним Access Token
   async findByAccessToken(accessToken: string): Promise<User | null> {
-    const user = await this.prisma.user.findFirst({
-      where: { accessToken: accessToken },
+    let user = await this.prisma.user.findFirst({
+      where: { accessToken },
     });
 
-    console.log('[UsersService] findByAccessToken result:');
-    console.log('  user found:', user ? 'YES' : 'NO');
-    if (user) {
-      console.log('  refreshToken in DB:', user.refreshToken ? 'YES' : 'NO');
+    if (user) return user;
+
+    try {
+      const oauth2Client = new google.auth.OAuth2();
+      oauth2Client.setCredentials({ access_token: accessToken });
+
+      const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
+      const userInfo = await oauth2.userinfo.get();
+
+      if (userInfo.data.email) {
+        user = await this.prisma.user.update({
+          where: { email: userInfo.data.email },
+          data: { accessToken },
+        });
+        console.log(`[UsersService] User re-linked by email: ${user.email}`);
+        return user;
+      }
+    } catch (error) {
+      // Змінив 'e' на 'error' для ESLint
+      console.error('[UsersService] Token validation failed:', error);
     }
 
-    return user;
+    return null;
   }
 
   // 2. Оновлюємо Access Token після успішного рефрешу через Google

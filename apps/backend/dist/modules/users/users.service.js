@@ -9,6 +9,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.UsersService = void 0;
 const common_1 = require("@nestjs/common");
 const client_1 = require("@prisma/client");
+const googleapis_1 = require("googleapis");
 let UsersService = class UsersService {
     constructor() {
         this.prisma = new client_1.PrismaClient();
@@ -46,15 +47,29 @@ let UsersService = class UsersService {
         return result;
     }
     async findByAccessToken(accessToken) {
-        const user = await this.prisma.user.findFirst({
-            where: { accessToken: accessToken },
+        let user = await this.prisma.user.findFirst({
+            where: { accessToken },
         });
-        console.log('[UsersService] findByAccessToken result:');
-        console.log('  user found:', user ? 'YES' : 'NO');
-        if (user) {
-            console.log('  refreshToken in DB:', user.refreshToken ? 'YES' : 'NO');
+        if (user)
+            return user;
+        try {
+            const oauth2Client = new googleapis_1.google.auth.OAuth2();
+            oauth2Client.setCredentials({ access_token: accessToken });
+            const oauth2 = googleapis_1.google.oauth2({ version: 'v2', auth: oauth2Client });
+            const userInfo = await oauth2.userinfo.get();
+            if (userInfo.data.email) {
+                user = await this.prisma.user.update({
+                    where: { email: userInfo.data.email },
+                    data: { accessToken },
+                });
+                console.log(`[UsersService] User re-linked by email: ${user.email}`);
+                return user;
+            }
         }
-        return user;
+        catch (error) {
+            console.error('[UsersService] Token validation failed:', error);
+        }
+        return null;
     }
     async updateAccessToken(userId, newAccessToken) {
         return await this.prisma.user.update({
