@@ -60,4 +60,34 @@ export class BroadcastService {
 
     return { successCount, failCount };
   }
+
+  /**
+   * Надсилає прев'ю чернетки в адмін-чат з кнопками
+   */
+  public async sendPreview(draftId: string, content: string) {
+    const bot = getBot();
+    const adminChatId = process.env.FEEDBACK_CHAT_ID;
+    if (!bot || !adminChatId) return;
+
+    const { Markup } = await import('telegraf');
+
+    await bot.telegram.sendMessage(
+      adminChatId,
+      '🔔 **Нагадування про розсилку!**\n\n' +
+        '----------------------------------\n' +
+        content +
+        '\n----------------------------------\n\n' +
+        '🚀 Надіслати всім користувачам?',
+      {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [
+            Markup.button.callback('✅ Так, вогонь!', `broadcast_confirm:${draftId}`),
+            Markup.button.callback('❌ Ні, видали', `broadcast_cancel:${draftId}`),
+          ],
+          [Markup.button.callback('⏳ Нагадай пізніше', 'broadcast_later')],
+        ]),
+      },
+    );
+  }
 }

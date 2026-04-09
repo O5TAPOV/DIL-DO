@@ -4,6 +4,7 @@ import { prisma } from '../../prisma/prisma.client';
 import { getBot } from '../bot-instance';
 import { google, classroom_v1 } from 'googleapis';
 import { Markup } from 'telegraf';
+import { BroadcastService } from '../broadcast.service';
 
 // Інтерфейс для усунення помилок ESLint про "any"
 interface CourseWithTasks extends classroom_v1.Schema$Course {
@@ -15,6 +16,7 @@ export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private prisma = prisma;
   private cooldowns = new Map<string, number>();
+  private broadcastService = new BroadcastService();
 
   @Cron(CronExpression.EVERY_MINUTE)
   async handleCron() {
@@ -46,6 +48,25 @@ export class NotificationsService {
           user.accessToken!,
           false,
         );
+      }
+
+      // Перевірка нагадувань для розсилок (чернеток)
+      const pendingBroadcasts = await this.prisma.broadcast.findMany({
+        where: {
+          status: 'DRAFT',
+          remindAt: { lte: now },
+        },
+      });
+
+      for (const broadcast of pendingBroadcasts) {
+        this.logger.log(`Надсилаю нагадування про розсилку: ${broadcast.id}`);
+        await this.broadcastService.sendPreview(broadcast.id, broadcast.content);
+        
+        // Очищаємо час нагадування, щоб не спамити щохвилини
+        await this.prisma.broadcast.update({
+          where: { id: broadcast.id },
+          data: { remindAt: null },
+        });
       }
     } catch (error) {
       this.logger.error('Помилка при роботі крона:', error);

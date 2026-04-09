@@ -273,9 +273,59 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action('broadcast_later', async (ctx) => {
-    await ctx.answerCbQuery('Окей, нагадаю про це пізніше (через 2 години).');
-    // Тут можна додати логіку планування, але поки просто закриваємо
-    await ctx.editMessageText('⏳ Розсилку відкладено.');
+    const mCtx = ctx as CallbackCtx;
+    const draftId = (mCtx.callbackQuery as any).message.text.includes('broadcast_confirm') 
+      ? (mCtx.callbackQuery as any).message.reply_markup.inline_keyboard[0][0].callback_data.split(':')[1]
+      : null; 
+    
+    // Спробуємо знайти ID чернетки з контексту або повідомлення
+    // Оскільки ми не хочемо складних парсерів, ми просто покажемо загальні кнопки, 
+    // а ID будемо передавати через кнопки
+    
+    // Краще: оновимо все повідомлення з вибором часу
+    const text = '⏳ **Через скільки нагадати про розсилку?**';
+    const keyboard = Markup.inlineKeyboard([
+      [
+        Markup.button.callback('+15 хв', 'broadcast_delay:15'),
+        Markup.button.callback('+1 год', 'broadcast_delay:60'),
+      ],
+      [
+        Markup.button.callback('+3 год', 'broadcast_delay:180'),
+        Markup.button.callback('+12 год', 'broadcast_delay:720'),
+      ],
+      [Markup.button.callback('❌ Скасувати', 'broadcast_cancel_menu')],
+    ]);
+
+    await ctx.editMessageText(text, { parse_mode: 'Markdown', ...keyboard });
+  });
+
+  bot.action(/^broadcast_delay:(\d+)$/, async (ctx) => {
+    const minutes = parseInt(ctx.match[1], 10);
+    const adminChatId = process.env.FEEDBACK_CHAT_ID;
+    
+    // Знаходимо останню чернетку адміна
+    const draft = await prisma.broadcast.findFirst({
+      where: { status: 'DRAFT' },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!draft) {
+      return ctx.answerCbQuery('❌ Чернетку не знайдено.');
+    }
+
+    const remindAt = new Date(Date.now() + minutes * 60 * 1000);
+    
+    await prisma.broadcast.update({
+      where: { id: draft.id },
+      data: { remindAt },
+    });
+
+    const timeStr = remindAt.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+    await ctx.editMessageText(`✅ Окей! Нагадаю про цю розсилку сьогодні о **${timeStr}**.`, { parse_mode: 'Markdown' });
+  });
+
+  bot.action('broadcast_cancel_menu', async (ctx) => {
+    await ctx.editMessageText('Дія скасована. Чернетка все ще в базі.');
   });
 
   // Вибір конкретного курсу

@@ -43,10 +43,11 @@ model Feedback {
 }
 
 model Broadcast {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   content   String
-  status    String   @default("DRAFT") // DRAFT, SENT, CANCELED
-  createdAt DateTime @default(now())
+  status    String    @default("DRAFT") // DRAFT, SENT, CANCELED
+  createdAt DateTime  @default(now())
+  remindAt  DateTime?
 }
 
 model CustomDeadline {

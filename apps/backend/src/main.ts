@@ -50,8 +50,14 @@ async function bootstrap() {
         "content" TEXT NOT NULL,
         "status" TEXT NOT NULL DEFAULT 'DRAFT',
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "remindAt" TIMESTAMP(3),
         CONSTRAINT "Broadcast_pkey" PRIMARY KEY ("id")
       );
+    `);
+
+    // Додаємо колонку нагадування, якщо її немає (для існуючих таблиць)
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "Broadcast" ADD COLUMN IF NOT EXISTS "remindAt" TIMESTAMP(3);
     `);
 
     console.log('✅ Checked/Created IgnoredCourse, Feedback & Broadcast via Raw SQL');
