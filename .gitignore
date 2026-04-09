@@ -1,4 +1,9 @@
-﻿node_modules/
+node_modules/
 .env
+dist/
+build/
+*.tsbuildinfo
 supabase-password.txt
 arhitecture.txt
+*.log
+.DS_Store

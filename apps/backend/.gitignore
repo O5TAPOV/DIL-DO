@@ -1,6 +1,8 @@
 # compiled output
 /node_modules
 /build
+/dist
+*.tsbuildinfo
 
 # Logs
 logs

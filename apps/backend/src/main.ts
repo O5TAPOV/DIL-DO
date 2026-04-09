@@ -20,7 +20,25 @@ async function bootstrap() {
     await prisma.$executeRawUnsafe(`
       CREATE UNIQUE INDEX IF NOT EXISTS "IgnoredCourse_userId_courseId_key" ON "IgnoredCourse"("userId", "courseId");
     `);
-    console.log('✅ Checked/Created IgnoredCourse via Raw SQL');
+
+    // Додаємо колонку фідбеку, якщо її немає
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "lastFeedbackAt" TIMESTAMP(3);
+    `);
+
+    // Створюємо таблицю фідбеків
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Feedback" (
+        "id" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "text" TEXT NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "Feedback_pkey" PRIMARY KEY ("id"),
+        CONSTRAINT "Feedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+      );
+    `);
+
+    console.log('✅ Checked/Created IgnoredCourse & Feedback via Raw SQL');
   } catch (err) {
     console.error('❌ DB Fallback Check failed:', err);
   }
