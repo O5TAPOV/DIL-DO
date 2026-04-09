@@ -6,6 +6,8 @@ import { execSync } from 'child_process';
 async function bootstrap() {
   // Auto-sync database scheme in case Railway ignores migrations
   try {
+    const dbUrl = process.env.DATABASE_URL || '';
+    console.log('🔄 Railway DB URL starts with:', dbUrl.substring(0, 30) + '...');
     console.log('🔄 Running database sync (npx prisma db push)...');
     execSync('npx prisma db push --accept-data-loss', { stdio: 'inherit' });
     console.log('✅ Database sync completed!');
