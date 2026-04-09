@@ -2,7 +2,8 @@ import { Context, Telegraf, NarrowedContext, Markup } from 'telegraf';
 import { Update, CallbackQuery } from 'telegraf/types';
 import { prisma } from '../prisma/prisma.client';
 import { NotificationsService } from './notifications/notifications.service';
-import { showProfile, handleTimeShift, clearIgnoreList } from './profile-logic';
+import { showProfile, handleTimeShift, handleToggleUpdates, clearIgnoreList } from './profile-logic';
+import { BroadcastService } from './broadcast.service';
 import {
   showCoursesList,
   showCourseTasks,
@@ -10,6 +11,7 @@ import {
 } from './ignore-logic';
 
 const notificationsService = new NotificationsService();
+const broadcastService = new BroadcastService();
 
 // Тип для обробки колбеків (кнопок під повідомленнями)
 type CallbackCtx = NarrowedContext<
@@ -59,14 +61,17 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
       return ctx.reply(
         '🔧 **DIL-DO пройшов через технічне покращення!**\n\n' +
           'Щоб ми знову могли синхронізувати твої дедлайни з Classroom, потрібно оновити авторизацію. Це швидко, обіцяю! 👇',
-        Markup.inlineKeyboard([
-          [
-            Markup.button.url(
-              '🚀 Авторизуватися на сайті',
-              'https://dil-do.up.railway.app/',
-            ),
-          ],
-        ]),
+        {
+          parse_mode: 'Markdown',
+          ...Markup.inlineKeyboard([
+            [
+              Markup.button.url(
+                '🚀 Авторизуватися на сайті',
+                'https://dil-do.up.railway.app/',
+              ),
+            ],
+          ]),
+        },
       );
     }
     // -------------------------------
@@ -82,19 +87,20 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
 
   // --- КНОПКА ПІДТРИМКИ ---
   bot.hears(['Підтримати проєкт ☕️', /підтримати/i, /donate/i], async (ctx) => {
-    const donateUrl = process.env.DONATE_URL || 'https://send.monobank.ua/jar/ZYkgtJpsZ';
+    const donateUrl =
+      process.env.DONATE_URL || 'https://send.monobank.ua/jar/ZYkgtJpsZ';
     await ctx.reply(
       '🌟 **Твоя підтримка — це наше ОЗП!**\n\n' +
         'DIL-DO розвивається завдяки ентузіазму, а сервери коштують як чашка кави. Якщо бот допоміг тобі не вилетіти з уніку — ти знаєш, що робити! 😉\n\n' +
         '👇 Будемо вдячні за будь-який донат на нашу банку:',
-      Markup.inlineKeyboard([
-        [
-          Markup.button.url(
-            '☕️ Закинути на каву (MonoBank)',
-            donateUrl,
-          ),
-        ],
-      ]),
+      {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [
+            Markup.button.url('☕️ Закинути на каву (MonoBank)', donateUrl),
+          ],
+        ]),
+      },
     );
   });
 
@@ -128,8 +134,11 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     await ctx.reply(
       `💡 **Маєш ідею? Кажи!**\n\n` +
         `Твоє наступне повідомлення буде переслане розробнику. Напиши все одним повідомленням.\n\n` +
-        `📢 **Важливо:** Не пиши дурниць, бо отримаєш бан у боті. У тебе залишилось **${remaining} спроби** на найближчі 2 години.`,
-      Markup.keyboard([['Скасувати ❌']]).resize(),
+        `📢 **Важливо:** Не пиши дурниць, бо отримую бан у боті. У тебе залишилось **${remaining} спроби** на найближчі 2 години.`,
+      {
+        parse_mode: 'Markdown',
+        ...Markup.keyboard([['Скасувати ❌']]).resize(),
+      },
     );
 
     // Встановлюємо стан очікування фідбеку (можна через простий об'єкт у пам'яті для швидкості)
@@ -144,6 +153,49 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     await ctx.reply('Дія скасована.', mainKeyboard());
   });
 
+  // --- КОМАНДА /draft (Тільки для Адміна) ---
+  bot.command('draft', async (ctx) => {
+    const adminChatId = process.env.FEEDBACK_CHAT_ID;
+    if (ctx.chat.id.toString() !== adminChatId) {
+      return ctx.reply('⚠️ Ця команда доступна тільки в адмін-чаті.');
+    }
+
+    const rawText = ctx.payload;
+    if (!rawText) {
+      return ctx.reply(
+        '💡 **Як створити розсилку?**\n\n' +
+          'Напиши: `/draft Сайт: додав графіки. Бот: пофікшено баги.`\n\n' +
+          'Бот автоматично зробить це красивим пост-дайджестом.',
+        { parse_mode: 'Markdown' },
+      );
+    }
+
+    const beautified = broadcastService.prepareTemplate(rawText);
+    
+    // Зберігаємо чернетку в базу
+    const draft = await prisma.broadcast.create({
+      data: { content: beautified, status: 'DRAFT' }
+    });
+
+    await ctx.reply(
+      '👀 **Ось так виглядатиме розсилка:**\n\n' +
+        '----------------------------------\n' +
+        beautified +
+        '\n----------------------------------\n\n' +
+        '🚀 Надіслати всім користувачам?',
+      {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [
+            Markup.button.callback('✅ Так, вогонь!', `broadcast_confirm:${draft.id}`),
+            Markup.button.callback('❌ Ні, видали', `broadcast_cancel:${draft.id}`),
+          ],
+          [Markup.button.callback('⏳ Нагадай пізніше', 'broadcast_later')],
+        ]),
+      },
+    );
+  });
+
   // -- INLINE КНОПКИ (Callback Actions) --
 
   // Перемикання часу в профілі
@@ -152,6 +204,15 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     const shift = parseInt(mCtx.match[1], 10);
     await handleTimeShift(ctx, shift);
     await mCtx.answerCbQuery().catch(() => {}); // catch, щоб не падало, якщо запит застарів
+  });
+
+  // Перемикання новин
+  bot.action('enable_updates', async (ctx) => {
+    await handleToggleUpdates(ctx, true);
+  });
+
+  bot.action('disable_updates', async (ctx) => {
+    await handleToggleUpdates(ctx, false);
   });
 
   // Відкриття списку курсів для ігнору
@@ -172,6 +233,49 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     const page = parseInt(mCtx.match[1], 10);
     await showCoursesList(ctx, page);
     await mCtx.answerCbQuery().catch(() => {});
+  });
+
+  // -- ОБРОБКА РОЗСИЛКИ (Admins only) --
+
+  bot.action(/^broadcast_confirm:(.+)$/, async (ctx) => {
+    const draftId = ctx.match[1];
+    const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
+
+    if (!draft || draft.status !== 'DRAFT') {
+      return ctx.answerCbQuery('❌ Помилка: чернетку не знайдено або вже надіслано.');
+    }
+
+    await ctx.editMessageText('🚀 **Починаю розсилку...**', { parse_mode: 'Markdown' });
+
+    const result = await broadcastService.sendToAll(draft.content);
+
+    await prisma.broadcast.update({
+      where: { id: draftId },
+      data: { status: 'SENT' }
+    });
+
+    await ctx.reply(
+      `✅ **Розсилку завершено!**\n\n` +
+      `📊 Результати:\n` +
+      `• Успішно: ${result.successCount}\n` +
+      `• Помилок: ${result.failCount}`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.action(/^broadcast_cancel:(.+)$/, async (ctx) => {
+    const draftId = ctx.match[1];
+    await prisma.broadcast.update({
+      where: { id: draftId },
+      data: { status: 'CANCELED' }
+    });
+    await ctx.editMessageText('❌ Розсилку скасовано та видалено.');
+  });
+
+  bot.action('broadcast_later', async (ctx) => {
+    await ctx.answerCbQuery('Окей, нагадаю про це пізніше (через 2 години).');
+    // Тут можна додати логіку планування, але поки просто закриваємо
+    await ctx.editMessageText('⏳ Розсилку відкладено.');
   });
 
   // Вибір конкретного курсу

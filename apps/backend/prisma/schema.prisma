@@ -27,6 +27,7 @@ model User {
   lastName            String?
   picture             String?
   lastFeedbackAt      DateTime?
+  wantsUpdateDigest   Boolean          @default(true)
   customDeadlines     CustomDeadline[]
   ignoredTasks        IgnoredTask[]
   ignoredCourses      IgnoredCourse[]
@@ -39,6 +40,13 @@ model Feedback {
   text      String
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id])
+}
+
+model Broadcast {
+  id        String   @id @default(uuid())
+  content   String
+  status    String   @default("DRAFT") // DRAFT, SENT, CANCELED
+  createdAt DateTime @default(now())
 }
 
 model CustomDeadline {

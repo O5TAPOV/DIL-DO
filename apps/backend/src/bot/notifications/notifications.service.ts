@@ -241,7 +241,7 @@ export class NotificationsService {
 
       const header = isManual
         ? '🔄 <b>Твої актуальні хвости:</b>\n\n'
-        : '🌅 <b>Ранковий дайджест:</b>\n\n';
+        : '🌅 <b>Щоденний дайджест:</b>\n\n';
       const footer =
         totalTasksCount > 0 ? `\n<i>Всього: ${totalTasksCount}</i>` : '';
 

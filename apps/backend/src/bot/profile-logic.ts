@@ -12,11 +12,13 @@ export const showProfile = async (ctx: Context) => {
 
   if (!user) return ctx.reply('Спочатку залогінься!');
 
-  // Використовуємо morningDigestTime
+  // Використовуємо dailyDigestTime (раніше morningDigestTime)
   const time = user.morningDigestTime || '08:00';
   const ignoredCount = user._count?.ignoredTasks || 0;
+  const updatesStatus = user.wantsUpdateDigest ? '🔔 Ввімкнено' : '🔕 Вимкнено';
+  const toggleAction = user.wantsUpdateDigest ? 'disable_updates' : 'enable_updates';
 
-  const message = `👤 **Мій профіль**\n\n⏰ Час дайджесту: **${time}**\n🥷 Приховано: **${ignoredCount}**\n\nНалаштуй час:`;
+  const message = `👤 **Мій профіль**\n\n⏰ Час дайджесту: **${time}**\n🥷 Приховано: **${ignoredCount}**\n\n📢 Новини: **${updatesStatus}**\n\nНалаштуй час:`;
 
   const keyboard = [
     [
@@ -35,6 +37,7 @@ export const showProfile = async (ctx: Context) => {
       Markup.button.callback('➖ 5хв', 'time_shift:-5'),
       Markup.button.callback('➕ 5хв', 'time_shift:5'),
     ],
+    [Markup.button.callback(user.wantsUpdateDigest ? '🔕 Вимкнути новини' : '🔔 Отримувати новини', toggleAction)],
     [Markup.button.callback('🗑 Скинути ігнор-лист', 'clear_ignore')],
     [Markup.button.callback('🏠 Головне меню', 'refresh_tasks')],
   ];
@@ -81,6 +84,25 @@ export const handleTimeShift = async (ctx: Context, shiftMinutes: number) => {
     data: { morningDigestTime: newTime },
   });
 
+  return showProfile(ctx);
+};
+
+export const handleToggleUpdates = async (ctx: Context, enable: boolean) => {
+  const telegramId = ctx.from?.id.toString();
+  if (!telegramId) return;
+
+  const user = await prisma.user.findFirst({
+    where: { telegramId: BigInt(telegramId) },
+  });
+  if (!user) return;
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { wantsUpdateDigest: enable },
+  });
+
+  const statusMsg = enable ? '✅ Новини увімкнено!' : '🔕 Новини вимкнено.';
+  await ctx.answerCbQuery(statusMsg);
   return showProfile(ctx);
 };
 
