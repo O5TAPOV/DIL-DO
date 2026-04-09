@@ -1,7 +1,5 @@
 import { Context, Markup } from 'telegraf';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../prisma/prisma.client';
 
 export const showProfile = async (ctx: Context) => {
   const telegramId = ctx.from?.id.toString();

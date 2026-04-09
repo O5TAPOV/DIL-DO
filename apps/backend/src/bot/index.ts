@@ -2,8 +2,7 @@ import { Telegraf, Context } from 'telegraf';
 import { setBot } from './bot-instance';
 import { registerHandlers, mainKeyboard } from './command'; // Імпортуємо клавіатуру
 import * as dotenv from 'dotenv';
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { prisma } from '../prisma/prisma.client';
 
 dotenv.config();
 

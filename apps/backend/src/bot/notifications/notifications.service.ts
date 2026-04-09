@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../prisma/prisma.client';
 import { getBot } from '../bot-instance';
 import { google, classroom_v1 } from 'googleapis';
 import { Markup } from 'telegraf';
@@ -13,7 +13,7 @@ interface CourseWithTasks extends classroom_v1.Schema$Course {
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
-  private prisma = new PrismaClient();
+  private prisma = prisma;
   private cooldowns = new Map<string, number>();
 
   @Cron(CronExpression.EVERY_MINUTE)

@@ -1,9 +1,7 @@
 import { Context, Markup, NarrowedContext } from 'telegraf';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../prisma/prisma.client';
 import { google } from 'googleapis';
 import { Update, CallbackQuery, InlineKeyboardButton } from 'telegraf/types';
-
-const prisma = new PrismaClient();
 type CallbackCtx = NarrowedContext<
   Context<Update>,
   Update.CallbackQueryUpdate<CallbackQuery>

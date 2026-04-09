@@ -1,6 +1,6 @@
 import { Context, Telegraf, NarrowedContext, Markup } from 'telegraf';
 import { Update, CallbackQuery } from 'telegraf/types';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../prisma/prisma.client';
 import { NotificationsService } from './notifications/notifications.service';
 import { showProfile, handleTimeShift, clearIgnoreList } from './profile-logic';
 import {
@@ -9,7 +9,6 @@ import {
   handleHideTask,
 } from './ignore-logic';
 
-const prisma = new PrismaClient();
 const notificationsService = new NotificationsService();
 
 // Тип для обробки колбеків (кнопок під повідомленнями)

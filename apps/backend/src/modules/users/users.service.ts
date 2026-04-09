@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient, User } from '@prisma/client'; // Додали імпорт типу User
+import { User } from '@prisma/client'; // Додали імпорт типу User
 import { google } from 'googleapis';
+import { prisma } from '../../prisma/prisma.client';
 
 @Injectable()
 export class UsersService {
-  private prisma = new PrismaClient();
+  private prisma = prisma;
 
   async findOrCreateUser(userData: {
     email: string;
