@@ -41,11 +41,7 @@ export declare class AuthController {
     googleAuthRedirect(req: GoogleRequest, res: Response): Promise<void>;
     getStats(authHeader: string, force?: string): Promise<StatsData>;
     refreshToken(authHeader: string): Promise<{
-        error: string;
-        accessToken?: undefined;
-    } | {
         accessToken: string;
-        error?: undefined;
     }>;
     getTelegramLink(authHeader: string): Promise<{
         link: null;

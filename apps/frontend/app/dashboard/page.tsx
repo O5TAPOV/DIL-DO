@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   BookOpen, 
-  Calendar, 
   Zap, 
   RotateCw, 
   AlertCircle, 
@@ -23,6 +22,8 @@ import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
 import { StatCard } from '@/components/dashboard/StatCard'; 
 // Імпортуємо наш розумний фетч
 import { fetchWithAuth } from '@/lib/api'; 
+import { NearestDeadlineCard } from '@/components/dashboard/NearestDeadlineCard';
+import { RandomTaskSpinner } from '@/components/dashboard/RandomTaskSpinner';
 
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
@@ -419,11 +420,29 @@ function DashboardContent() {
 
       {loading ? <StatsSkeleton /> : (
         <div className="space-y-16">
-          <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <StatCard title="Курси" value={stats?.courses} icon={BookOpen} color="bg-blue-600" />
-            <StatCard title="Дедлайни" value={stats?.deadlines} icon={Calendar} color="bg-red-600" />
-            <StatCard title="Успішність" value={stats ? `${stats.efficiency}%` : '0%'} icon={Zap} color="bg-amber-500" showProgress progress={stats?.efficiency} />
-          </section>
+          {/* СЕКЦІЯ СТАТИСТИКИ ТА ДЕДЛАЙНІВ */}
+          <div className="space-y-8">
+            <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              {/* Кількість курсів */}
+              <StatCard title="Курси" value={stats?.courses} icon={BookOpen} color="bg-blue-600" />
+              
+              {/* НАША НОВА РОЗУМНА КАРТКА (Замість звичайної StatCard для дедлайнів) */}
+              <NearestDeadlineCard courses={stats?.detailedCourses || []} />
+              
+              {/* Успішність */}
+              <StatCard 
+                title="Успішність" 
+                value={stats ? `${stats.efficiency}%` : '0%'} 
+                icon={Zap} 
+                color="bg-amber-500" 
+                showProgress 
+                progress={stats?.efficiency} 
+              />
+            </section>
+
+            {/* РУЛЕТКА БОРГІВ (на всю ширину під картками) */}
+            <RandomTaskSpinner courses={stats?.detailedCourses || []} />
+          </div>
 
           <section>
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">

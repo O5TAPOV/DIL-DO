@@ -47,6 +47,12 @@ let UsersService = class UsersService {
             data: { accessToken: newAccessToken },
         });
     }
+    async updateTelegramCode(userId, code) {
+        return await this.prisma.user.update({
+            where: { id: userId },
+            data: { telegramConnectCode: code },
+        });
+    }
 };
 exports.UsersService = UsersService;
 exports.UsersService = UsersService = __decorate([

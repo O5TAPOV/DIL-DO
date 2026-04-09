@@ -17,7 +17,6 @@ const common_1 = require("@nestjs/common");
 const passport_1 = require("@nestjs/passport");
 const googleapis_1 = require("googleapis");
 const crypto = require("crypto");
-const client_1 = require("@prisma/client");
 const users_service_1 = require("../users/users.service");
 let AuthController = class AuthController {
     constructor(usersService) {
@@ -44,18 +43,53 @@ let AuthController = class AuthController {
     async getStats(authHeader, force) {
         const token = authHeader?.split(' ')[1];
         if (!token)
-            return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [] };
+            throw new common_1.UnauthorizedException('No token provided');
         const cached = this.statsCache.get(token);
         if (cached &&
             Date.now() - cached.timestamp < this.CACHE_TTL &&
             force !== 'true') {
-            console.log('--- КЕШ (Fast Mode ⚡️) ---');
             return cached.data;
         }
-        const start = Date.now();
-        try {
-            const auth = new googleapis_1.google.auth.OAuth2();
+        const user = await this.usersService.findByAccessToken(token);
+        const auth = new googleapis_1.google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+        auth.setCredentials({
+            access_token: token,
+            refresh_token: user?.refreshToken,
+            expiry_date: 1,
+        });
+        auth.on('tokens', (tokens) => {
+            if (tokens.access_token && user) {
+                console.log('[Auth] Auto-refresh triggered via token event, updating DB...');
+                this.usersService
+                    .updateAccessToken(user.id, tokens.access_token)
+                    .catch((err) => console.error('DB Update Error (Auto-refresh):', err));
+            }
+        });
+        if (user?.refreshToken) {
+            try {
+                console.log('[Auth] Access token may be expired — attempting proactive refresh...');
+                const { credentials } = await auth.refreshAccessToken();
+                console.log('[Auth] Token refreshed successfully.');
+                auth.setCredentials(credentials);
+                if (credentials.access_token && user) {
+                    await this.usersService
+                        .updateAccessToken(user.id, credentials.access_token)
+                        .catch((err) => console.error('[Auth] DB Update Error (proactive refresh):', err));
+                }
+            }
+            catch (refreshErr) {
+                console.error('[Auth] Proactive token refresh failed:', refreshErr);
+                auth.setCredentials({
+                    access_token: token,
+                    refresh_token: user.refreshToken,
+                });
+            }
+        }
+        else {
+            console.log('[Auth] No refresh token available — using access token as-is.');
             auth.setCredentials({ access_token: token });
+        }
+        try {
             const classroom = googleapis_1.google.classroom({ version: 'v1', auth });
             const coursesRes = await classroom.courses.list({
                 courseStates: ['ACTIVE'],
@@ -79,9 +113,9 @@ let AuthController = class AuthController {
                     const assignments = workRes.data.courseWork || [];
                     const submissions = subRes.data.studentSubmissions || [];
                     const teacherName = teachersRes.data.teachers?.[0]?.profile?.name?.fullName ||
-                        'Викладач не вказаний';
-                    let courseDeadlines = 0;
+                        'Викладач';
                     const upcomingTasks = [];
+                    let courseDeadlines = 0;
                     assignments.forEach((work) => {
                         const submission = submissions.find((s) => s.courseWorkId === work.id);
                         const isDone = submission?.state === 'TURNED_IN' ||
@@ -92,10 +126,10 @@ let AuthController = class AuthController {
                         let isOverdue = false;
                         let dueDateString = null;
                         if (work.dueDate?.day) {
-                            const dueDate = new Date(work.dueDate.year, work.dueDate.month - 1, work.dueDate.day);
-                            dueDate.setHours(0, 0, 0, 0);
-                            isToday = dueDate.getTime() === today.getTime();
-                            isOverdue = dueDate.getTime() < today.getTime();
+                            const d = new Date(work.dueDate.year, work.dueDate.month - 1, work.dueDate.day);
+                            d.setHours(0, 0, 0, 0);
+                            isToday = d.getTime() === today.getTime();
+                            isOverdue = d.getTime() < today.getTime();
                             dueDateString = `${work.dueDate.day}.${work.dueDate.month}`;
                             if (isToday)
                                 courseDeadlines++;
@@ -111,37 +145,34 @@ let AuthController = class AuthController {
                     const completedCount = submissions.filter((s) => s.state === 'TURNED_IN' || s.state === 'RETURNED').length;
                     return {
                         id: course.id,
-                        name: course.name || 'Без назви',
-                        teacherName: teacherName,
+                        name: course.name || 'Курс',
+                        teacherName,
                         completed: completedCount,
                         total: assignments.length,
                         deadlines: courseDeadlines,
-                        tasks: upcomingTasks.sort((a, b) => a.isOverdue === b.isOverdue ? 0 : a.isOverdue ? -1 : 1),
+                        tasks: upcomingTasks,
                     };
                 }
-                catch (error) {
-                    console.error(`Error fetching data for course ${course.id}:`, error);
+                catch {
                     return null;
                 }
             });
-            const results = await Promise.all(courseDataPromises);
+            const results = (await Promise.all(courseDataPromises)).filter((res) => res !== null);
             let totalAssignments = 0, totalCompleted = 0, totalDeadlines = 0;
             const detailedCourses = [];
             results.forEach((res) => {
-                if (res) {
-                    totalAssignments += res.total;
-                    totalCompleted += res.completed;
-                    totalDeadlines += res.deadlines;
-                    detailedCourses.push({
-                        id: res.id,
-                        name: res.name,
-                        teacherName: res.teacherName,
-                        completed: res.completed,
-                        total: res.total,
-                        progress: res.total > 0 ? Math.round((res.completed / res.total) * 100) : 0,
-                        upcomingTasks: res.tasks,
-                    });
-                }
+                totalAssignments += res.total;
+                totalCompleted += res.completed;
+                totalDeadlines += res.deadlines;
+                detailedCourses.push({
+                    id: res.id,
+                    name: res.name,
+                    teacherName: res.teacherName,
+                    completed: res.completed,
+                    total: res.total,
+                    progress: res.total > 0 ? Math.round((res.completed / res.total) * 100) : 0,
+                    upcomingTasks: res.tasks,
+                });
             });
             const responseData = {
                 courses: courses.length,
@@ -149,75 +180,55 @@ let AuthController = class AuthController {
                 efficiency: totalAssignments > 0
                     ? Math.round((totalCompleted / totalAssignments) * 100)
                     : 0,
-                detailedCourses: detailedCourses,
+                detailedCourses,
             };
             this.statsCache.set(token, { data: responseData, timestamp: Date.now() });
-            console.log(`--- ОБРОБЛЕНО: ${Date.now() - start}ms ---`);
             return responseData;
         }
         catch (error) {
             console.error('Classroom API Error:', error);
+            if (error &&
+                typeof error === 'object' &&
+                'code' in error &&
+                error.code === 401) {
+                throw new common_1.UnauthorizedException('Google session expired');
+            }
             return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [] };
         }
     }
     async refreshToken(authHeader) {
         const oldAccessToken = authHeader?.split(' ')[1];
-        if (!oldAccessToken) {
-            return { error: 'No token provided' };
-        }
+        if (!oldAccessToken)
+            throw new common_1.UnauthorizedException();
         const user = await this.usersService.findByAccessToken(oldAccessToken);
-        if (!user || !user.refreshToken) {
-            return { error: 'User or refresh token not found. Please login again.' };
-        }
+        if (!user || !user.refreshToken)
+            throw new common_1.UnauthorizedException('No refresh token');
         try {
             const oauth2Client = new googleapis_1.google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
-            oauth2Client.setCredentials({
-                refresh_token: user.refreshToken,
-            });
+            oauth2Client.setCredentials({ refresh_token: user.refreshToken });
             const { credentials } = await oauth2Client.refreshAccessToken();
-            if (!credentials.access_token) {
-                throw new Error('Google failed to provide a new access token');
-            }
+            if (!credentials.access_token)
+                throw new Error();
             await this.usersService.updateAccessToken(user.id, credentials.access_token);
             return { accessToken: credentials.access_token };
         }
-        catch (error) {
-            console.error('Failed to refresh token via Google:', error);
-            return { error: 'Failed to refresh token' };
+        catch {
+            throw new common_1.UnauthorizedException('Refresh failed');
         }
     }
     async getTelegramLink(authHeader) {
         const token = authHeader?.split(' ')[1];
         if (!token)
             return { link: null };
-        const prisma = new client_1.PrismaClient();
         try {
-            const auth = new googleapis_1.google.auth.OAuth2();
-            auth.setCredentials({ access_token: token });
-            const oauth2 = googleapis_1.google.oauth2({ version: 'v2', auth });
-            const userInfo = await oauth2.userinfo.get();
-            const email = userInfo.data.email;
-            if (!email) {
-                return { error: 'Unable to retrieve user email' };
-            }
-            const user = await prisma.user.findFirst({
-                where: { email: email },
-            });
-            if (!user) {
-                console.log('Юзера в базі немає!');
+            const user = await this.usersService.findByAccessToken(token);
+            if (!user)
                 return { error: 'User not found' };
-            }
             const connectCode = crypto.randomBytes(8).toString('hex');
-            await prisma.user.update({
-                where: { id: user.id },
-                data: { telegramConnectCode: connectCode },
-            });
-            const botUsername = 'DilDo_ControlBot';
-            const link = `https://t.me/${botUsername}?start=${connectCode}`;
-            return { link };
+            await this.usersService.updateTelegramCode(user.id, connectCode);
+            return { link: `https://t.me/DilDo_ControlBot?start=${connectCode}` };
         }
-        catch (error) {
-            console.error('Telegram link error:', error);
+        catch {
             return { error: 'Failed to generate link' };
         }
     }
