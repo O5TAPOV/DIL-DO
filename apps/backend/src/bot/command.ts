@@ -20,8 +20,59 @@ type CallbackCtx = NarrowedContext<
 >;
 
 /**
- * Головна клавіатура, яка завжди має бути під рукою у юзера
+ * Рендерить меню вибору часу нагадування для конкретної чернетки
  */
+const showBroadcastDelayMenu = async (ctx: Context, draftId: string) => {
+  const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
+  if (!draft) return ctx.reply('❌ Чернетку не знайдено.');
+
+  // Якщо час ще не встановлено, ставимо +15 хв від зараз
+  let remindAt = draft.remindAt;
+  if (!remindAt) {
+    remindAt = new Date(Date.now() + 15 * 60 * 1000);
+    await prisma.broadcast.update({
+      where: { id: draftId },
+      data: { remindAt },
+    });
+  }
+
+  const timeStr = remindAt.toLocaleTimeString('uk-UA', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Kyiv',
+  });
+
+  const text =
+    `⏳ **Коли нагадати про розсилку?**\n\n` +
+    `Обрано час: **${timeStr}** (за Києвом)\n\n` +
+    `_Використовуйте кнопки нижче, щоб налаштувати точний час:_`;
+
+  const keyboard = Markup.inlineKeyboard([
+    [
+      Markup.button.callback('➖ 1 год', `br_shift:${draftId}:-60`),
+      Markup.button.callback('➕ 1 год', `br_shift:${draftId}:60`),
+    ],
+    [
+      Markup.button.callback('➖ 15 хв', `br_shift:${draftId}:-15`),
+      Markup.button.callback('➕ 15 хв', `br_shift:${draftId}:15`),
+    ],
+    [Markup.button.callback(`✅ ПІДТВЕРДИТИ НА ${timeStr}`, `br_approve:${draftId}`)],
+    [Markup.button.callback('❌ Скасувати', 'broadcast_cancel_menu')],
+  ]);
+
+  if (ctx.callbackQuery) {
+    await ctx.editMessageText(text, {
+      parse_mode: 'Markdown',
+      ...keyboard,
+    }).catch(() => {});
+  } else {
+    await ctx.reply(text, {
+      parse_mode: 'Markdown',
+      ...keyboard,
+    });
+  }
+};
+
 export const mainKeyboard = () => {
   return Markup.keyboard([
     ['Оновити хвости 🔄', 'Мій профіль 👤'],
@@ -274,53 +325,55 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
 
   bot.action('broadcast_later', async (ctx) => {
     const mCtx = ctx as CallbackCtx;
-    const draftId = (mCtx.callbackQuery as any).message.text.includes('broadcast_confirm') 
-      ? (mCtx.callbackQuery as any).message.reply_markup.inline_keyboard[0][0].callback_data.split(':')[1]
-      : null; 
+    // Шукаємо ID чернетки в кнопках попереднього повідомлення
+    const draftId = (mCtx.callbackQuery as any).message?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.split(':')[1];
     
-    // Спробуємо знайти ID чернетки з контексту або повідомлення
-    // Оскільки ми не хочемо складних парсерів, ми просто покажемо загальні кнопки, 
-    // а ID будемо передавати через кнопки
-    
-    // Краще: оновимо все повідомлення з вибором часу
-    const text = '⏳ **Через скільки нагадати про розсилку?**';
-    const keyboard = Markup.inlineKeyboard([
-      [
-        Markup.button.callback('+15 хв', 'broadcast_delay:15'),
-        Markup.button.callback('+1 год', 'broadcast_delay:60'),
-      ],
-      [
-        Markup.button.callback('+3 год', 'broadcast_delay:180'),
-        Markup.button.callback('+12 год', 'broadcast_delay:720'),
-      ],
-      [Markup.button.callback('❌ Скасувати', 'broadcast_cancel_menu')],
-    ]);
-
-    await ctx.editMessageText(text, { parse_mode: 'Markdown', ...keyboard });
+    if (draftId) {
+      await showBroadcastDelayMenu(ctx, draftId);
+    } else {
+      // Якщо не знайшли в кнопках, беремо останню чернетку адміна
+      const draft = await prisma.broadcast.findFirst({
+        where: { status: 'DRAFT' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (draft) await showBroadcastDelayMenu(ctx, draft.id);
+      else await ctx.answerCbQuery('❌ Чернетку не знайдено.');
+    }
   });
 
-  bot.action(/^broadcast_delay:(\d+)$/, async (ctx) => {
-    const minutes = parseInt(ctx.match[1], 10);
-    const adminChatId = process.env.FEEDBACK_CHAT_ID;
-    
-    // Знаходимо останню чернетку адміна
-    const draft = await prisma.broadcast.findFirst({
-      where: { status: 'DRAFT' },
-      orderBy: { createdAt: 'desc' },
-    });
+  bot.action(/^br_shift:(.+):(-?\d+)$/, async (ctx) => {
+    const draftId = ctx.match[1];
+    const shift = parseInt(ctx.match[2], 10);
 
-    if (!draft) {
-      return ctx.answerCbQuery('❌ Чернетку не знайдено.');
+    const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
+    if (!draft || !draft.remindAt) return ctx.answerCbQuery('❌ Помилка завантаження.');
+
+    const newRemindAt = new Date(draft.remindAt.getTime() + shift * 60 * 1000);
+    
+    // Забороняємо ставити час у минулому при накрутці
+    if (newRemindAt.getTime() < Date.now() - 60000) {
+      return ctx.answerCbQuery('⚠️ Не можна поставити час у минулому!');
     }
 
-    const remindAt = new Date(Date.now() + minutes * 60 * 1000);
-    
     await prisma.broadcast.update({
-      where: { id: draft.id },
-      data: { remindAt },
+      where: { id: draftId },
+      data: { remindAt: newRemindAt },
     });
 
-    const timeStr = remindAt.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+    await showBroadcastDelayMenu(ctx, draftId);
+  });
+
+  bot.action(/^br_approve:(.+)$/, async (ctx) => {
+    const draftId = ctx.match[1];
+    const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
+    if (!draft || !draft.remindAt) return ctx.answerCbQuery('❌ Помилка.');
+
+    const timeStr = draft.remindAt.toLocaleTimeString('uk-UA', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/Kyiv',
+    });
+
     await ctx.editMessageText(`✅ Окей! Нагадаю про цю розсилку сьогодні о **${timeStr}**.`, { parse_mode: 'Markdown' });
   });
 
