@@ -70,7 +70,8 @@ export const NearestDeadlineCard = ({ courses }: { courses: Course[] }) => {
           className="mt-4 flex items-center justify-between p-3 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition-all group"
         >
           <span className="text-[10px] font-black uppercase text-gray-400 group-hover:text-white transition-colors">
-            {urgentItem.task.isOverdue ? '⚠️ ПРОСТРОЧЕНО' : `📅 ДО ${urgentItem.task.dueDate || 'СЬОГОДНІ'}`}
+            {urgentItem.task.isOverdue  ? '⚠️ ПРОСТРОЧЕНО' : urgentItem.task.dueDate 
+            ? `📅 ДО ${urgentItem.task.dueDate}` : '📑 БЕЗ ДЕДЛАЙНУ'}
           </span>
           <ExternalLink className="w-3.5 h-3.5 text-gray-500 group-hover:text-white" />
         </a>
