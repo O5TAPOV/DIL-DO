@@ -82,6 +82,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
 
   // --- КНОПКА ПІДТРИМКИ ---
   bot.hears(['Підтримати проєкт ☕️', /підтримати/i, /donate/i], async (ctx) => {
+    const donateUrl = process.env.DONATE_URL || 'https://send.monobank.ua/jar/ZYkgtJpsZ';
     await ctx.reply(
       '🌟 **Твоя підтримка — це наше ОЗП!**\n\n' +
         'DIL-DO розвивається завдяки ентузіазму, а сервери коштують як чашка кави. Якщо бот допоміг тобі не вилетіти з уніку — ти знаєш, що робити! 😉\n\n' +
@@ -90,7 +91,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
         [
           Markup.button.url(
             '☕️ Закинути на каву (MonoBank)',
-            'https://send.monobank.ua/jar/placeholder',
+            donateUrl,
           ),
         ],
       ]),
