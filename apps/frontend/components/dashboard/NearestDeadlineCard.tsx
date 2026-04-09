@@ -44,7 +44,7 @@ export const NearestDeadlineCard = ({ courses }: { courses: Course[] }) => {
     })[0];
   };
 
-  // Допоміжна функція для парсингу дати формату "DD.MM"
+  // Допоміжна функція для парсингу дати формату  "DD.MM"
   const parseDate = (dateStr: string) => {
     const [day, month] = dateStr.split('.').map(Number);
     const now = new Date();
