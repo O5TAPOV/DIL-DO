@@ -38,7 +38,23 @@ async function bootstrap() {
       );
     `);
 
-    console.log('✅ Checked/Created IgnoredCourse & Feedback via Raw SQL');
+    // Додаємо налаштування дайджесту новин, якщо немає
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "wantsUpdateDigest" BOOLEAN NOT NULL DEFAULT true;
+    `);
+
+    // Створюємо таблицю розсилок
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Broadcast" (
+        "id" TEXT NOT NULL,
+        "content" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'DRAFT',
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "Broadcast_pkey" PRIMARY KEY ("id")
+      );
+    `);
+
+    console.log('✅ Checked/Created IgnoredCourse, Feedback & Broadcast via Raw SQL');
   } catch (err) {
     console.error('❌ DB Fallback Check failed:', err);
   }
