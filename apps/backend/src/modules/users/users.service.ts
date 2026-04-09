@@ -15,16 +15,29 @@ export class UsersService {
   }) {
     const fullName = `${userData.firstName} ${userData.lastName}`.trim();
 
-    return await this.prisma.user.upsert({
+    console.log('[UsersService] findOrCreateUser called:');
+    console.log('  email:', userData.email);
+    console.log('  accessToken:', userData.accessToken ? 'YES' : 'NO');
+    console.log('  refreshToken:', userData.refreshToken ? 'YES' : 'NO');
+
+    // When refreshToken is undefined (e.g. Google did not return one on a
+    // repeat login), we must NOT overwrite an existing token in the DB with
+    // undefined — Prisma would silently skip the field on update, but being
+    // explicit here makes the intent clear and guards against future changes.
+    const updatePayload: Record<string, unknown> = {
+      accessToken: userData.accessToken,
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      name: fullName,
+      picture: userData.picture,
+    };
+    if (userData.refreshToken) {
+      updatePayload.refreshToken = userData.refreshToken;
+    }
+
+    const result = await this.prisma.user.upsert({
       where: { email: userData.email },
-      update: {
-        accessToken: userData.accessToken,
-        refreshToken: userData.refreshToken,
-        firstName: userData.firstName,
-        lastName: userData.lastName,
-        name: fullName,
-        picture: userData.picture,
-      },
+      update: updatePayload,
       create: {
         email: userData.email,
         firstName: userData.firstName,
@@ -35,15 +48,26 @@ export class UsersService {
         refreshToken: userData.refreshToken,
       },
     });
+
+    console.log('[UsersService] upsert complete — DB refreshToken present:', result.refreshToken ? 'YES' : 'NO');
+    return result;
   }
 
   // --- ДОДАНІ НОВІ МЕТОДИ ---
 
   // 1. Шукаємо юзера за його поточним Access Token
   async findByAccessToken(accessToken: string): Promise<User | null> {
-    return await this.prisma.user.findFirst({
+    const user = await this.prisma.user.findFirst({
       where: { accessToken: accessToken },
     });
+
+    console.log('[UsersService] findByAccessToken result:');
+    console.log('  user found:', user ? 'YES' : 'NO');
+    if (user) {
+      console.log('  refreshToken in DB:', user.refreshToken ? 'YES' : 'NO');
+    }
+
+    return user;
   }
 
   // 2. Оновлюємо Access Token після успішного рефрешу через Google
