@@ -9,6 +9,8 @@ import {
   Query,
   Param,
   UnauthorizedException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Response } from 'express';
@@ -267,18 +269,19 @@ export class AuthController {
       this.statsCache.set(token, { data: responseData, timestamp: Date.now() });
       return responseData;
     } catch (error: unknown) {
-      // ESLint fixed: змінили any на unknown
       console.error('Classroom API Error:', error);
-      // Безпечна перевірка типу помилки для ESLint
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        (error as { code: number }).code === 401
-      ) {
+      
+      const errObj = error as any;
+      const status = errObj?.status || errObj?.response?.status || errObj?.code;
+
+      if (status == 401) {
         throw new UnauthorizedException('Google session expired');
       }
-      return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [], hiddenCourses: [] };
+
+      throw new HttpException(
+        errObj?.message || 'Internal Server Error fetching Google Classroom via Prisma/Auth',
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
     }
   }
 
