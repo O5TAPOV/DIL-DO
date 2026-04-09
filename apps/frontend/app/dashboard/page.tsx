@@ -21,6 +21,8 @@ import {
 } from 'lucide-react'; 
 import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
 import { StatCard } from '@/components/dashboard/StatCard'; 
+// Імпортуємо наш розумний фетч
+import { fetchWithAuth } from '@/lib/api'; 
 
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
@@ -268,10 +270,9 @@ const CustomSelect = ({ value, onChange }: { value: SortOption; onChange: (v: So
   );
 };
 
-// --- ОСЬ ТУТ ГОЛОВНА ЗМІНА: Ми винесли логіку в окремий компонент ---
+// --- Компонент Дашборду ---
 function DashboardContent() {
   const searchParams = useSearchParams();
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://dil-do-backend.up.railway.app';
   const [token, setToken] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -284,23 +285,18 @@ function DashboardContent() {
     const savedToken = localStorage.getItem('google_access_token');
 
     if (urlToken) {
-      // Якщо прийшов новий токен в URL — зберігаємо його
       localStorage.setItem('google_access_token', urlToken);
       setToken(urlToken);
       
-      // ОЧИЩЕННЯ URL: Видаляємо ?token=... з адресного рядка
       const newUrl = window.location.pathname;
       window.history.replaceState({}, '', newUrl);
     } else if (savedToken) {
-      // Якщо в URL порожньо, але є в пам'яті — беремо з пам'яті
       setToken(savedToken);
     } else {
-      // Якщо токена немає ніде — редирект на головну (логін)
       window.location.href = '/';
     }
   }, [searchParams]);
 
-  // 3. Функція виходу (Logout)
   const handleLogout = () => {
     localStorage.removeItem('google_access_token');
     window.location.href = '/';
@@ -309,15 +305,19 @@ function DashboardContent() {
   const fetchStats = useCallback(async (force = false) => {
     if (!token) return;
     if (force) setIsRefreshing(true);
+    
     try {
-      const url = `${API_URL}/auth/stats${force ? '?force=true' : ''}`;
-      const response = await fetch(url, { 
-        headers: { Authorization: `Bearer ${token}` } 
-      });
+      const endpoint = `/auth/stats${force ? '?force=true' : ''}`;
+      // ВИКОРИСТОВУЄМО РОЗУМНИЙ ФЕТЧ
+      const response = await fetchWithAuth(endpoint);
 
-      // Якщо бекенд каже, що токен протух (401) — вибиваємо на логін
-      if (response.status === 401) {
-        handleLogout();
+      if (!response) {
+        // Якщо повернувся null, значить fetchWithAuth вже викинув юзера на логін
+        return; 
+      }
+
+      if (!response.ok) {
+        if (response.status === 401) handleLogout();
         return;
       }
 
@@ -329,20 +329,17 @@ function DashboardContent() {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [token, API_URL]);
-
-  useEffect(() => { 
-    if (token) fetchStats(); 
-  }, [token, fetchStats]);
+  }, [token]);
 
   const handleConnectTelegram = async () => {
     if (!token || isTelegramLoading) return;
     setIsTelegramLoading(true);
     
     try {
-      const response = await fetch(`${API_URL}/auth/telegram-link`, { 
-        headers: { Authorization: `Bearer ${token}` } 
-      });
+      // ВИКОРИСТОВУЄМО РОЗУМНИЙ ФЕТЧ
+      const response = await fetchWithAuth('/auth/telegram-link');
+      
+      if (!response || !response.ok) return;
       
       const data = await response.json();
       
@@ -356,7 +353,9 @@ function DashboardContent() {
     }
   };
 
-  useEffect(() => { fetchStats(); }, [fetchStats]);
+  useEffect(() => { 
+    if (token) fetchStats(); 
+  }, [token, fetchStats]);
 
   const sortedCourses = useMemo(() => {
     if (!stats?.detailedCourses) return [];
@@ -381,7 +380,6 @@ function DashboardContent() {
     <div className="max-w-7xl mx-auto p-6 md:p-12">
       <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-6">
         <div>
-          {/* Фікс шрифту для мобілок */}
           <h1 className="text-3xl md:text-5xl font-black tracking-tighter bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">
             Твій прогрес
           </h1>
@@ -391,7 +389,6 @@ function DashboardContent() {
         </div>
         
         <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-          {/* 1. Кнопка Telegram — тепер займає гнучку частину, але не все життя */}
           <button 
             onClick={handleConnectTelegram} 
             disabled={isTelegramLoading}
@@ -403,7 +400,6 @@ function DashboardContent() {
             </span>
           </button>
 
-          {/* 2. Кнопка Оновити — фіксований розмір, щоб не "схудла" */}
           <button 
             onClick={() => fetchStats(true)} 
             disabled={loading || isRefreshing}
@@ -412,7 +408,6 @@ function DashboardContent() {
             <RotateCw className={`w-6 h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
           
-          {/* 3. Кнопка Вийти — так само фіксована і помітна */}
           <button 
             onClick={handleLogout}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] border border-red-500/20 transition-all active:scale-95"
@@ -456,7 +451,7 @@ function DashboardContent() {
 }
 
 // --- ГОЛОВНИЙ ЕКСПОРТ (Обгортка) ---
-export default function DashboardPage() { // Зміни назву тут
+export default function DashboardPage() { 
   return (
     <div className="min-h-screen bg-[#050505] text-white selection:bg-blue-500/30">
       <Suspense fallback={
