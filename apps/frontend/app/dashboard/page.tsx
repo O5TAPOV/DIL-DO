@@ -288,13 +288,19 @@ function DashboardContent() {
     if (urlToken) {
       localStorage.setItem('google_access_token', urlToken);
       setToken(urlToken);
-      
-      const newUrl = window.location.pathname;
-      window.history.replaceState({}, '', newUrl);
+      // Прибираємо параметри з URL чистіше
+      const url = new URL(window.location.href);
+      url.searchParams.delete('token');
+      url.searchParams.delete('name');
+      window.history.replaceState({}, '', url.pathname);
     } else if (savedToken) {
       setToken(savedToken);
     } else {
-      window.location.href = '/';
+      // Якщо ми тут опинились випадково при переході - не редиректимо миттєво
+      const timer = setTimeout(() => {
+        if (!localStorage.getItem('google_access_token')) window.location.href = '/';
+      }, 500);
+      return () => clearTimeout(timer);
     }
   }, [searchParams]);
 

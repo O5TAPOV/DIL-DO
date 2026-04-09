@@ -132,7 +132,9 @@ export class AuthController {
 
     auth.on('tokens', (tokens) => {
       if (tokens.access_token && user) {
-        console.log('[Auth] Auto-refresh triggered via token event, updating DB...');
+        console.log(
+          '[Auth] Auto-refresh triggered via token event, updating DB...',
+        );
         this.usersService
           .updateAccessToken(user.id, tokens.access_token)
           .catch((err) =>
@@ -146,7 +148,9 @@ export class AuthController {
     // so refreshAccessToken() is always attempted when a refresh_token is present.
     if (user?.refreshToken) {
       try {
-        console.log('[Auth] Access token may be expired — attempting proactive refresh...');
+        console.log(
+          '[Auth] Access token may be expired — attempting proactive refresh...',
+        );
         const { credentials } = await auth.refreshAccessToken();
         console.log('[Auth] Token refreshed successfully.');
 
@@ -155,7 +159,9 @@ export class AuthController {
         if (credentials.access_token && user) {
           await this.usersService
             .updateAccessToken(user.id, credentials.access_token)
-            .catch((err) => console.error('[Auth] DB Update Error (proactive refresh):', err));
+            .catch((err) =>
+              console.error('[Auth] DB Update Error (proactive refresh):', err),
+            );
         }
       } catch (refreshErr) {
         console.error('[Auth] Proactive token refresh failed:', refreshErr);
@@ -167,7 +173,9 @@ export class AuthController {
         });
       }
     } else {
-      console.log('[Auth] No refresh token available — using access token as-is.');
+      console.log(
+        '[Auth] No refresh token available — using access token as-is.',
+      );
       // Reset credentials without the fake expiry_date so the token is used directly.
       auth.setCredentials({ access_token: token });
     }
@@ -347,6 +355,11 @@ export class AuthController {
   @Get('telegram-link')
   async getTelegramLink(@Headers('authorization') authHeader: string) {
     const token = authHeader?.split(' ')[1];
+    console.log(
+      '[Telegram] Request for link with token:',
+      token?.substring(0, 10) + '...',
+    );
+
     if (!token) return { link: null };
 
     try {

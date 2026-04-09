@@ -49,7 +49,10 @@ export class UsersService {
       },
     });
 
-    console.log('[UsersService] upsert complete — DB refreshToken present:', result.refreshToken ? 'YES' : 'NO');
+    console.log(
+      '[UsersService] upsert complete — DB refreshToken present:',
+      result.refreshToken ? 'YES' : 'NO',
+    );
     return result;
   }
 
