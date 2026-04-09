@@ -1,11 +1,13 @@
 import {
   Controller,
   Get,
+  Post,
   Req,
   Res,
   UseGuards,
   Headers,
   Query,
+  Param,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -58,6 +60,7 @@ interface StatsData {
   deadlines: number;
   efficiency: number;
   detailedCourses: CourseDetail[];
+  hiddenCourses: { id: string; name: string }[];
 }
 
 @Controller('auth')
@@ -136,7 +139,12 @@ export class AuthController {
       const coursesRes = await classroom.courses.list({
         courseStates: ['ACTIVE'],
       });
-      const courses = coursesRes.data.courses || [];
+      const allCourses = coursesRes.data.courses || [];
+      const ignoredCourseIds = await this.usersService.getIgnoredCourses(user.id);
+      
+      const courses = allCourses.filter(c => c.id && !ignoredCourseIds.includes(c.id));
+      const hiddenCoursesList = allCourses.filter(c => c.id && ignoredCourseIds.includes(c.id)).map(c => ({ id: c.id!, name: c.name || 'Курс' }));
+
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
@@ -252,6 +260,7 @@ export class AuthController {
             ? Math.round((totalCompleted / totalAssignments) * 100)
             : 0,
         detailedCourses,
+        hiddenCourses: hiddenCoursesList,
       };
 
       this.statsCache.set(token, { data: responseData, timestamp: Date.now() });
@@ -268,7 +277,7 @@ export class AuthController {
       ) {
         throw new UnauthorizedException('Google session expired');
       }
-      return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [] };
+      return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [], hiddenCourses: [] };
     }
   }
 
@@ -321,8 +330,29 @@ export class AuthController {
 
       return { link: `https://t.me/DilDo_ControlBot?start=${connectCode}` };
     } catch {
-      // ESLint fixed: прибрали _error
       return { error: 'Failed to generate link' };
     }
+  }
+
+  @Post('courses/:id/hide')
+  async hideCourse(@Headers('authorization') authHeader: string, @Param('id') courseId: string) {
+    const token = authHeader?.split(' ')[1];
+    if (!token) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAccessToken(token);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    await this.usersService.hideCourse(user.id, courseId);
+    return { success: true };
+  }
+
+  @Post('courses/:id/unhide')
+  async unhideCourse(@Headers('authorization') authHeader: string, @Param('id') courseId: string) {
+    const token = authHeader?.split(' ')[1];
+    if (!token) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAccessToken(token);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    await this.usersService.unhideCourse(user.id, courseId);
+    return { success: true };
   }
 }

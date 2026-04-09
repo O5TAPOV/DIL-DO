@@ -87,7 +87,7 @@ export class NotificationsService {
     try {
       const userRecord = await this.prisma.user.findFirst({
         where: { telegramId: BigInt(telegramId) },
-        include: { ignoredTasks: true },
+        include: { ignoredTasks: true, ignoredCourses: true },
       });
 
       if (!userRecord || !userRecord.refreshToken) return; // Додав перевірку на refreshToken
@@ -143,7 +143,10 @@ export class NotificationsService {
         throw e;
       }
 
-      const courses = coursesRes.data.courses || [];
+      let courses = coursesRes.data.courses || [];
+      const ignoredCourseIds = userRecord.ignoredCourses.map(c => c.courseId);
+      courses = courses.filter(c => c.id && !ignoredCourseIds.includes(c.id));
+      
       // ФІКС: явно вказуємо тип масиву, щоб ESLint не бачив any
       const coursesWithTasks: CourseWithTasks[] = [];
       let totalTasksCount = 0;

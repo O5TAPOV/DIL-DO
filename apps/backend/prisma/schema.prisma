@@ -28,6 +28,7 @@ model User {
   picture             String?
   customDeadlines     CustomDeadline[]
   ignoredTasks        IgnoredTask[]
+  ignoredCourses      IgnoredCourse[]
 }
 
 model CustomDeadline {
@@ -56,3 +57,13 @@ model IgnoredTask {
 
   @@unique([taskId, userId])
 }
+
+model IgnoredCourse {
+  id       String @id @default(uuid())
+  courseId String
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+
+  @@unique([courseId, userId])
+}
+

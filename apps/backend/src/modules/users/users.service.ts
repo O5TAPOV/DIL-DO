@@ -108,4 +108,27 @@ export class UsersService {
       data: { telegramConnectCode: code },
     });
   }
+
+  async hideCourse(userId: string, courseId: string) {
+    return await this.prisma.ignoredCourse.upsert({
+      where: {
+        courseId_userId: { courseId, userId },
+      },
+      update: {},
+      create: { courseId, userId },
+    });
+  }
+
+  async unhideCourse(userId: string, courseId: string) {
+    return await this.prisma.ignoredCourse.deleteMany({
+      where: { courseId, userId },
+    });
+  }
+
+  async getIgnoredCourses(userId: string) {
+    const ignored = await this.prisma.ignoredCourse.findMany({
+      where: { userId },
+    });
+    return ignored.map(ic => ic.courseId);
+  }
 }

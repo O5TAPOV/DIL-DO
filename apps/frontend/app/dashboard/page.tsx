@@ -14,9 +14,10 @@ import {
   X,
   FileText,
   User,
-  ExternalLink,
   ChevronDown,
-  Send
+  Send,
+  EyeOff,
+  Eye
 } from 'lucide-react'; 
 import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
 import { StatCard } from '@/components/dashboard/StatCard'; 
@@ -51,6 +52,7 @@ interface Stats {
   deadlines: number;
   efficiency: number;
   detailedCourses: Course[];
+  hiddenCourses?: { id: string; name: string }[];
 }
 
 // --- Модальне вікно для повного списку завдань ---
@@ -115,7 +117,7 @@ const CourseTasksModal = ({ course, onClose }: { course: Course; onClose: () => 
 );
 
 // --- Картка курсу ---
-const CourseCard = ({ course }: { course: Course }) => {
+const CourseCard = ({ course, onHide }: { course: Course, onHide?: (id: string) => void }) => {
   const [showModal, setShowModal] = useState(false);
   const hasTasks = course.upcomingTasks.length > 0;
   const isEverythingDone = course.total > 0 && course.completed === course.total;
@@ -129,12 +131,19 @@ const CourseCard = ({ course }: { course: Course }) => {
         className="p-6 bg-white/[0.04] backdrop-blur-2xl rounded-[32px] border border-white/10 hover:border-blue-500/30 transition-all group flex flex-col min-h-[340px] shadow-2xl"
       >
         <div className="flex justify-between items-start mb-2 gap-3">
-          <h3 className="text-xl font-bold text-white leading-tight group-hover:text-blue-400 transition-colors line-clamp-2 min-h-[3.5rem]">
+          <h3 className="text-xl font-bold text-white leading-tight group-hover:text-blue-400 transition-colors line-clamp-2 min-h-[3.5rem] flex-1">
             {course.name}
           </h3>
-          <span className="text-2xl font-black text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
-            {course.progress}%
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className="text-2xl font-black text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
+              {course.progress}%
+            </span>
+            {onHide && (
+              <button onClick={() => onHide(course.id)} title="Сховати курс" className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/5 active:scale-95">
+                <EyeOff className="w-4 h-4 text-white/40 hover:text-white" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 mb-6 px-3 py-1.5 bg-white/5 rounded-xl w-fit border border-white/5">
@@ -368,6 +377,42 @@ function DashboardContent() {
     }
   };
 
+  const handleHideCourse = async (id: string) => {
+    if (!stats) return;
+    const courseToHide = stats.detailedCourses.find(c => c.id === id);
+    if (!courseToHide) return;
+    
+    // Оптимістичне оновлення UI
+    setStats({
+      ...stats,
+      detailedCourses: stats.detailedCourses.filter(c => c.id !== id),
+      hiddenCourses: [...(stats.hiddenCourses || []), { id: courseToHide.id, name: courseToHide.name }]
+    });
+
+    try {
+      await fetchWithAuth(`/auth/courses/${id}/hide`, { method: 'POST' });
+    } catch {
+       fetchStats(true);
+    }
+  };
+
+  const handleUnhideCourse = async (id: string) => {
+    if (!stats) return;
+
+    // В UI показуємо, що переміщуємо, і запускаємо фетч
+    setStats({
+      ...stats,
+      hiddenCourses: (stats.hiddenCourses || []).filter(c => c.id !== id)
+    });
+
+    try {
+      await fetchWithAuth(`/auth/courses/${id}/unhide`, { method: 'POST' });
+      fetchStats(true); // Робимо рефреш, оскільки тепер треба витягнути таски з гугла
+    } catch {
+       fetchStats(true);
+    }
+  };
+
   useEffect(() => { 
     if (token) fetchStats(); 
   }, [token, fetchStats]);
@@ -472,11 +517,33 @@ function DashboardContent() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               <AnimatePresence mode="popLayout">
                 {sortedCourses.map((course) => (
-                  <CourseCard key={course.id} course={course} />
+                  <CourseCard key={course.id} course={course} onHide={handleHideCourse} />
                 ))}
               </AnimatePresence>
             </div>
           </section>
+
+          {stats?.hiddenCourses && stats.hiddenCourses.length > 0 && (
+            <motion.section 
+               initial={{ opacity: 0 }}
+               animate={{ opacity: 1 }}
+               className="mt-16 pt-8 border-t border-white/10"
+            >
+               <div className="flex items-center gap-3 mb-6">
+                  <h2 className="text-xl font-bold text-gray-500">Архів курсів ({stats.hiddenCourses.length})</h2>
+               </div>
+               <div className="flex flex-wrap gap-3">
+                  {stats.hiddenCourses.map(c => (
+                    <motion.div layout key={c.id} className="flex items-center gap-3 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm font-semibold text-gray-400 group/archived">
+                       <span className="truncate max-w-[200px]">{c.name}</span>
+                       <button onClick={() => handleUnhideCourse(c.id)} className="p-1.5 hover:bg-white/10 rounded-md transition-colors" title="Повернути з архіву">
+                          <Eye className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
+                       </button>
+                    </motion.div>
+                  ))}
+               </div>
+            </motion.section>
+          )}
         </div>
       )}
     </div>
