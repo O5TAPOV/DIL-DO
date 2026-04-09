@@ -56,4 +56,11 @@ export class UsersService {
       data: { accessToken: newAccessToken },
     });
   }
+
+  async updateTelegramCode(userId: string, code: string) {
+    return await this.prisma.user.update({
+      where: { id: userId },
+      data: { telegramConnectCode: code },
+    });
+  }
 }
