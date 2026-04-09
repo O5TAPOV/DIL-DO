@@ -26,9 +26,19 @@ model User {
   firstName           String?
   lastName            String?
   picture             String?
+  lastFeedbackAt      DateTime?
   customDeadlines     CustomDeadline[]
   ignoredTasks        IgnoredTask[]
   ignoredCourses      IgnoredCourse[]
+  feedbacks           Feedback[]
+}
+
+model Feedback {
+  id        String   @id @default(uuid())
+  userId    String
+  text      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
 }
 
 model CustomDeadline {

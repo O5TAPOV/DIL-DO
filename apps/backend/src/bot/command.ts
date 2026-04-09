@@ -21,7 +21,10 @@ type CallbackCtx = NarrowedContext<
  * Головна клавіатура, яка завжди має бути під рукою у юзера
  */
 export const mainKeyboard = () => {
-  return Markup.keyboard([['Оновити хвости 🔄'], ['Мій профіль 👤']]).resize(); // resize робить кнопки компактними
+  return Markup.keyboard([
+    ['Оновити хвости 🔄', 'Мій профіль 👤'],
+    ['Пропозиції 💡', 'Підтримати проєкт ☕️'],
+  ]).resize();
 };
 
 export const registerHandlers = (bot: Telegraf<Context>) => {
@@ -75,6 +78,69 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
       user.accessToken,
       true,
     );
+  });
+
+  // --- КНОПКА ПІДТРИМКИ ---
+  bot.hears(['Підтримати проєкт ☕️', /підтримати/i, /donate/i], async (ctx) => {
+    await ctx.reply(
+      '🌟 **Твоя підтримка — це наше ОЗП!**\n\n' +
+        'DIL-DO розвивається завдяки ентузіазму, а сервери коштують як чашка кави. Якщо бот допоміг тобі не вилетіти з уніку — ти знаєш, що робити! 😉\n\n' +
+        '👇 Будемо вдячні за будь-який донат на нашу банку:',
+      Markup.inlineKeyboard([
+        [
+          Markup.button.url(
+            '☕️ Закинути на каву (MonoBank)',
+            'https://send.monobank.ua/jar/placeholder',
+          ),
+        ],
+      ]),
+    );
+  });
+
+  // --- КНОПКА ПРОПОЗИЦІЙ ---
+  bot.hears(['Пропозиції 💡', /пропозиція/i, /feedback/i], async (ctx) => {
+    const telegramId = ctx.from.id.toString();
+
+    const user = await prisma.user.findFirst({
+      where: { telegramId: BigInt(telegramId) },
+    });
+
+    if (!user) return ctx.reply('⚠️ Спочатку авторизуйся (/start).');
+
+    // Рахуємо кількість фідбеків за останні 2 години
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const feedbackCount = await prisma.feedback.count({
+      where: {
+        userId: user.id,
+        createdAt: { gte: twoHoursAgo },
+      },
+    });
+
+    if (feedbackCount >= 3) {
+      return ctx.reply(
+        '⏳ **Вичерпано ліміт пропозицій!**\n\n' +
+          'Ти вже надіслав 3 ідеї за останні 2 години. Зачекай трішки, щоб ми встигли переварити твої геніальні думки! 🧠',
+      );
+    }
+
+    const remaining = 3 - feedbackCount;
+    await ctx.reply(
+      `💡 **Маєш ідею? Кажи!**\n\n` +
+        `Твоє наступне повідомлення буде переслане розробнику. Напиши все одним повідомленням.\n\n` +
+        `📢 **Важливо:** Не пиши дурниць, бо отримаєш бан у боті. У тебе залишилось **${remaining} спроби** на найближчі 2 години.`,
+      Markup.keyboard([['Скасувати ❌']]).resize(),
+    );
+
+    // Встановлюємо стан очікування фідбеку (можна через простий об'єкт у пам'яті для швидкості)
+    // Але краще передати це в index.ts через якийсь спільний стан
+    (ctx as any).session = (ctx as any).session || {};
+    (ctx as any).session.waitingForFeedback = true;
+  });
+
+  bot.hears('Скасувати ❌', async (ctx) => {
+    (ctx as any).session = (ctx as any).session || {};
+    (ctx as any).session.waitingForFeedback = false;
+    await ctx.reply('Дія скасована.', mainKeyboard());
   });
 
   // -- INLINE КНОПКИ (Callback Actions) --

@@ -1,4 +1,4 @@
-import { Telegraf, Context } from 'telegraf';
+import { Telegraf, Context, session } from 'telegraf';
 import { setBot } from './bot-instance';
 import { registerHandlers, mainKeyboard } from './command'; // Імпортуємо клавіатуру
 import * as dotenv from 'dotenv';
@@ -18,9 +18,16 @@ export const launchBot = () => {
   bot = new Telegraf<Context>(token);
   setBot(bot);
 
+  // Додаємо підтримку сесій (in-memory)
+  bot.use(session());
+
   // Мідлвар для логування (корисно для відладки в Railway)
   bot.use(async (ctx, next) => {
+    const chat = ctx.chat;
     const user = ctx.from;
+    const chatType = chat?.type;
+    const chatId = chat?.id;
+
     const userName =
       user?.username ||
       `${user?.first_name || ''} ${user?.last_name || ''}`.trim() ||
@@ -29,7 +36,8 @@ export const launchBot = () => {
     console.log(
       `\n--- [${new Date().toLocaleTimeString('uk-UA')}] UPDATE FROM: ${userName} ---`,
     );
-    console.log('Тип:', ctx.updateType);
+    console.log(`Тип чату: ${chatType} | ID чату: ${chatId}`);
+    console.log('Тип апдейту:', ctx.updateType);
 
     if (ctx.updateType === 'callback_query') {
       // @ts-expect-error callbackQuery might not have data in some types
@@ -92,6 +100,44 @@ export const launchBot = () => {
 
   // Якщо юзер пише щось, що ми не обробили в registerHandlers — нагадуємо про кнопки
   bot.on('text', async (ctx) => {
+    const session = (ctx as any).session || {};
+    
+    if (session.waitingForFeedback) {
+      const telegramId = ctx.from.id.toString();
+      const text = ctx.message.text;
+
+      try {
+        const user = await prisma.user.findFirst({
+          where: { telegramId: BigInt(telegramId) },
+        });
+
+        if (user) {
+          // Зберігаємо в базу
+          await prisma.feedback.create({
+            data: {
+              userId: user.id,
+              text,
+            },
+          });
+
+          // Пересилаємо адміну/в чат
+          const feedbackChatId = process.env.FEEDBACK_CHAT_ID;
+          if (feedbackChatId) {
+            const info = `💡 **Нова пропозиція!**\n\n` +
+                         `👤 Від: ${user.name || 'Анонім'} (@${ctx.from.username || '-'}) \n` +
+                         `📝 Текст: ${text}`;
+            await ctx.telegram.sendMessage(feedbackChatId, info);
+          }
+
+          session.waitingForFeedback = false;
+          return await ctx.reply('✅ Дякуємо! Ваша ідея передана розробнику. Ми обовʼязково її розглянемо!', mainKeyboard());
+        }
+      } catch (error) {
+        console.error('Помилка фідбеку:', error);
+        return await ctx.reply('⚠️ Помилка при відправці. Спробуй пізніше.');
+      }
+    }
+
     await ctx.reply('Скористайся кнопками меню: 👇', mainKeyboard());
   });
 
