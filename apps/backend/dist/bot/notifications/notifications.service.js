@@ -13,14 +13,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.NotificationsService = void 0;
 const common_1 = require("@nestjs/common");
 const schedule_1 = require("@nestjs/schedule");
-const client_1 = require("@prisma/client");
+const prisma_client_1 = require("../../prisma/prisma.client");
 const bot_instance_1 = require("../bot-instance");
 const googleapis_1 = require("googleapis");
 const telegraf_1 = require("telegraf");
 let NotificationsService = NotificationsService_1 = class NotificationsService {
     constructor() {
         this.logger = new common_1.Logger(NotificationsService_1.name);
-        this.prisma = new client_1.PrismaClient();
+        this.prisma = prisma_client_1.prisma;
         this.cooldowns = new Map();
     }
     async handleCron() {
@@ -78,7 +78,7 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
         try {
             const userRecord = await this.prisma.user.findFirst({
                 where: { telegramId: BigInt(telegramId) },
-                include: { ignoredTasks: true },
+                include: { ignoredTasks: true, ignoredCourses: true },
             });
             if (!userRecord || !userRecord.refreshToken)
                 return;
@@ -115,7 +115,9 @@ let NotificationsService = NotificationsService_1 = class NotificationsService {
                 }
                 throw e;
             }
-            const courses = coursesRes.data.courses || [];
+            let courses = coursesRes.data.courses || [];
+            const ignoredCourseIds = userRecord.ignoredCourses.map(c => c.courseId);
+            courses = courses.filter(c => c.id && !ignoredCourseIds.includes(c.id));
             const coursesWithTasks = [];
             let totalTasksCount = 0;
             for (const course of courses) {

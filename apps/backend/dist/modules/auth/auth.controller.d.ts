@@ -31,6 +31,10 @@ interface StatsData {
     deadlines: number;
     efficiency: number;
     detailedCourses: CourseDetail[];
+    hiddenCourses: {
+        id: string;
+        name: string;
+    }[];
 }
 export declare class AuthController {
     private readonly usersService;
@@ -47,11 +51,17 @@ export declare class AuthController {
         link: null;
         error?: undefined;
     } | {
-        error: string;
-        link?: undefined;
-    } | {
         link: string;
         error?: undefined;
+    } | {
+        error: string;
+        link?: undefined;
+    }>;
+    hideCourse(authHeader: string, courseId: string): Promise<{
+        success: boolean;
+    }>;
+    unhideCourse(authHeader: string, courseId: string): Promise<{
+        success: boolean;
     }>;
 }
 export {};

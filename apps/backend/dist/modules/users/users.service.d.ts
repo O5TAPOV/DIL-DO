@@ -50,4 +50,11 @@ export declare class UsersService {
         silentModeStart: string;
         totalXp: number;
     }>;
+    hideCourse(userId: string, courseId: string): Promise<{
+        id: string;
+        courseId: string;
+        userId: string;
+    }>;
+    unhideCourse(userId: string, courseId: string): Promise<import(".prisma/client").Prisma.BatchPayload>;
+    getIgnoredCourses(userId: string): Promise<string[]>;
 }

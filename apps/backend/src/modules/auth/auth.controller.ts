@@ -121,6 +121,7 @@ export class AuthController {
     }
 
     const user = await this.usersService.findByAccessToken(token);
+    if (!user) throw new UnauthorizedException('User not found');
 
     const auth = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,

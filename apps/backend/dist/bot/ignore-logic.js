@@ -2,14 +2,13 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.handleHideTask = exports.showCourseTasks = exports.showCoursesList = void 0;
 const telegraf_1 = require("telegraf");
-const client_1 = require("@prisma/client");
+const prisma_client_1 = require("../prisma/prisma.client");
 const googleapis_1 = require("googleapis");
-const prisma = new client_1.PrismaClient();
 const showCoursesList = async (ctx, page = 0) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId)
         return;
-    const user = await prisma.user.findFirst({
+    const user = await prisma_client_1.prisma.user.findFirst({
         where: { telegramId: BigInt(telegramId) },
     });
     if (!user?.accessToken)
@@ -59,7 +58,7 @@ const showCourseTasks = async (ctx, courseId, page = 0) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId)
         return;
-    const user = await prisma.user.findFirst({
+    const user = await prisma_client_1.prisma.user.findFirst({
         where: { telegramId: BigInt(telegramId) },
         include: { ignoredTasks: true },
     });
@@ -118,12 +117,12 @@ const handleHideTask = async (ctx, taskId, courseId, page) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId)
         return;
-    const user = await prisma.user.findFirst({
+    const user = await prisma_client_1.prisma.user.findFirst({
         where: { telegramId: BigInt(telegramId) },
     });
     if (user) {
         try {
-            await prisma.ignoredTask.upsert({
+            await prisma_client_1.prisma.ignoredTask.upsert({
                 where: {
                     taskId_userId: {
                         taskId: taskId,

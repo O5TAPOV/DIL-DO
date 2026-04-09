@@ -2,11 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerHandlers = exports.mainKeyboard = void 0;
 const telegraf_1 = require("telegraf");
-const client_1 = require("@prisma/client");
+const prisma_client_1 = require("../prisma/prisma.client");
 const notifications_service_1 = require("./notifications/notifications.service");
 const profile_logic_1 = require("./profile-logic");
 const ignore_logic_1 = require("./ignore-logic");
-const prisma = new client_1.PrismaClient();
 const notificationsService = new notifications_service_1.NotificationsService();
 const mainKeyboard = () => {
     return telegraf_1.Markup.keyboard([['Оновити хвости 🔄'], ['Мій профіль 👤']]).resize();
@@ -27,7 +26,7 @@ const registerHandlers = (bot) => {
         if (notificationsService.isSpamming(telegramId)) {
             return ctx.reply('⏳ Зачекай трішки, я не залізна машина (кд 30 сек).');
         }
-        const user = await prisma.user.findFirst({
+        const user = await prisma_client_1.prisma.user.findFirst({
             where: { telegramId: BigInt(telegramId) },
         });
         if (!user || !user.accessToken) {
@@ -83,7 +82,7 @@ const registerHandlers = (bot) => {
         const telegramId = ctx.from?.id.toString();
         if (!telegramId)
             return;
-        const user = await prisma.user.findFirst({
+        const user = await prisma_client_1.prisma.user.findFirst({
             where: { telegramId: BigInt(telegramId) },
         });
         if (user?.accessToken) {

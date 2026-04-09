@@ -14,6 +14,7 @@ import {
   X,
   FileText,
   User,
+  ExternalLink,
   ChevronDown,
   Send,
   EyeOff,

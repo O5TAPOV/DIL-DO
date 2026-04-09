@@ -5,8 +5,7 @@ const telegraf_1 = require("telegraf");
 const bot_instance_1 = require("./bot-instance");
 const command_1 = require("./command");
 const dotenv = require("dotenv");
-const client_1 = require("@prisma/client");
-const prisma = new client_1.PrismaClient();
+const prisma_client_1 = require("../prisma/prisma.client");
 dotenv.config();
 let bot;
 const launchBot = () => {
@@ -40,11 +39,11 @@ const launchBot = () => {
         const telegramId = ctx.from.id.toString();
         if (payload) {
             try {
-                const user = await prisma.user.findFirst({
+                const user = await prisma_client_1.prisma.user.findFirst({
                     where: { telegramConnectCode: payload },
                 });
                 if (user) {
-                    await prisma.user.update({
+                    await prisma_client_1.prisma.user.update({
                         where: { id: user.id },
                         data: {
                             telegramId: BigInt(telegramId),

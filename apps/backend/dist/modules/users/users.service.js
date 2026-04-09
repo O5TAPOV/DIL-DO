@@ -8,11 +8,11 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UsersService = void 0;
 const common_1 = require("@nestjs/common");
-const client_1 = require("@prisma/client");
 const googleapis_1 = require("googleapis");
+const prisma_client_1 = require("../../prisma/prisma.client");
 let UsersService = class UsersService {
     constructor() {
-        this.prisma = new client_1.PrismaClient();
+        this.prisma = prisma_client_1.prisma;
     }
     async findOrCreateUser(userData) {
         const fullName = `${userData.firstName} ${userData.lastName}`.trim();
@@ -82,6 +82,26 @@ let UsersService = class UsersService {
             where: { id: userId },
             data: { telegramConnectCode: code },
         });
+    }
+    async hideCourse(userId, courseId) {
+        return await this.prisma.ignoredCourse.upsert({
+            where: {
+                courseId_userId: { courseId, userId },
+            },
+            update: {},
+            create: { courseId, userId },
+        });
+    }
+    async unhideCourse(userId, courseId) {
+        return await this.prisma.ignoredCourse.deleteMany({
+            where: { courseId, userId },
+        });
+    }
+    async getIgnoredCourses(userId) {
+        const ignored = await this.prisma.ignoredCourse.findMany({
+            where: { userId },
+        });
+        return ignored.map(ic => ic.courseId);
     }
 };
 exports.UsersService = UsersService;

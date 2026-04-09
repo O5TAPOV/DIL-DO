@@ -55,50 +55,19 @@ let AuthController = class AuthController {
             return cached.data;
         }
         const user = await this.usersService.findByAccessToken(token);
+        if (!user)
+            throw new common_1.UnauthorizedException('User not found');
         const auth = new googleapis_1.google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
-        auth.setCredentials({
-            access_token: token,
-            refresh_token: user?.refreshToken,
-            expiry_date: 1,
-        });
-        auth.on('tokens', (tokens) => {
-            if (tokens.access_token && user) {
-                console.log('[Auth] Auto-refresh triggered via token event, updating DB...');
-                this.usersService
-                    .updateAccessToken(user.id, tokens.access_token)
-                    .catch((err) => console.error('DB Update Error (Auto-refresh):', err));
-            }
-        });
-        if (user?.refreshToken) {
-            try {
-                console.log('[Auth] Access token may be expired — attempting proactive refresh...');
-                const { credentials } = await auth.refreshAccessToken();
-                console.log('[Auth] Token refreshed successfully.');
-                auth.setCredentials(credentials);
-                if (credentials.access_token && user) {
-                    await this.usersService
-                        .updateAccessToken(user.id, credentials.access_token)
-                        .catch((err) => console.error('[Auth] DB Update Error (proactive refresh):', err));
-                }
-            }
-            catch (refreshErr) {
-                console.error('[Auth] Proactive token refresh failed:', refreshErr);
-                auth.setCredentials({
-                    access_token: token,
-                    refresh_token: user.refreshToken,
-                });
-            }
-        }
-        else {
-            console.log('[Auth] No refresh token available — using access token as-is.');
-            auth.setCredentials({ access_token: token });
-        }
+        auth.setCredentials({ access_token: token });
         try {
             const classroom = googleapis_1.google.classroom({ version: 'v1', auth });
             const coursesRes = await classroom.courses.list({
                 courseStates: ['ACTIVE'],
             });
-            const courses = coursesRes.data.courses || [];
+            const allCourses = coursesRes.data.courses || [];
+            const ignoredCourseIds = await this.usersService.getIgnoredCourses(user.id);
+            const courses = allCourses.filter(c => c.id && !ignoredCourseIds.includes(c.id));
+            const hiddenCoursesList = allCourses.filter(c => c.id && ignoredCourseIds.includes(c.id)).map(c => ({ id: c.id, name: c.name || 'Курс' }));
             const today = new Date();
             today.setHours(0, 0, 0, 0);
             const courseDataPromises = courses.map(async (course) => {
@@ -185,6 +154,7 @@ let AuthController = class AuthController {
                     ? Math.round((totalCompleted / totalAssignments) * 100)
                     : 0,
                 detailedCourses,
+                hiddenCourses: hiddenCoursesList,
             };
             this.statsCache.set(token, { data: responseData, timestamp: Date.now() });
             return responseData;
@@ -197,7 +167,7 @@ let AuthController = class AuthController {
                 error.code === 401) {
                 throw new common_1.UnauthorizedException('Google session expired');
             }
-            return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [] };
+            return { courses: 0, deadlines: 0, efficiency: 0, detailedCourses: [], hiddenCourses: [] };
         }
     }
     async refreshToken(authHeader) {
@@ -228,7 +198,7 @@ let AuthController = class AuthController {
         try {
             const user = await this.usersService.findByAccessToken(token);
             if (!user)
-                return { error: 'User not found' };
+                throw new common_1.UnauthorizedException('User not found');
             const connectCode = crypto.randomBytes(8).toString('hex');
             await this.usersService.updateTelegramCode(user.id, connectCode);
             return { link: `https://t.me/DilDo_ControlBot?start=${connectCode}` };
@@ -236,6 +206,26 @@ let AuthController = class AuthController {
         catch {
             return { error: 'Failed to generate link' };
         }
+    }
+    async hideCourse(authHeader, courseId) {
+        const token = authHeader?.split(' ')[1];
+        if (!token)
+            throw new common_1.UnauthorizedException('No token');
+        const user = await this.usersService.findByAccessToken(token);
+        if (!user)
+            throw new common_1.UnauthorizedException('User not found');
+        await this.usersService.hideCourse(user.id, courseId);
+        return { success: true };
+    }
+    async unhideCourse(authHeader, courseId) {
+        const token = authHeader?.split(' ')[1];
+        if (!token)
+            throw new common_1.UnauthorizedException('No token');
+        const user = await this.usersService.findByAccessToken(token);
+        if (!user)
+            throw new common_1.UnauthorizedException('User not found');
+        await this.usersService.unhideCourse(user.id, courseId);
+        return { success: true };
     }
 };
 exports.AuthController = AuthController;
@@ -277,6 +267,22 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "getTelegramLink", null);
+__decorate([
+    (0, common_1.Post)('courses/:id/hide'),
+    __param(0, (0, common_1.Headers)('authorization')),
+    __param(1, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "hideCourse", null);
+__decorate([
+    (0, common_1.Post)('courses/:id/unhide'),
+    __param(0, (0, common_1.Headers)('authorization')),
+    __param(1, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "unhideCourse", null);
 exports.AuthController = AuthController = __decorate([
     (0, common_1.Controller)('auth'),
     __metadata("design:paramtypes", [users_service_1.UsersService])

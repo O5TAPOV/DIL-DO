@@ -2,13 +2,12 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.clearIgnoreList = exports.handleTimeShift = exports.showProfile = void 0;
 const telegraf_1 = require("telegraf");
-const client_1 = require("@prisma/client");
-const prisma = new client_1.PrismaClient();
+const prisma_client_1 = require("../prisma/prisma.client");
 const showProfile = async (ctx) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId)
         return;
-    const user = await prisma.user.findFirst({
+    const user = await prisma_client_1.prisma.user.findFirst({
         where: { telegramId: BigInt(telegramId) },
         include: { _count: { select: { ignoredTasks: true } } },
     });
@@ -59,7 +58,7 @@ const handleTimeShift = async (ctx, shiftMinutes) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId)
         return;
-    const user = await prisma.user.findFirst({
+    const user = await prisma_client_1.prisma.user.findFirst({
         where: { telegramId: BigInt(telegramId) },
     });
     if (!user)
@@ -74,7 +73,7 @@ const handleTimeShift = async (ctx, shiftMinutes) => {
     const newTime = `${Math.floor(totalMinutes / 60)
         .toString()
         .padStart(2, '0')}:${(totalMinutes % 60).toString().padStart(2, '0')}`;
-    await prisma.user.update({
+    await prisma_client_1.prisma.user.update({
         where: { id: user.id },
         data: { morningDigestTime: newTime },
     });
@@ -86,11 +85,11 @@ const clearIgnoreList = async (ctx) => {
     if (!telegramId)
         return;
     try {
-        const user = await prisma.user.findFirst({
+        const user = await prisma_client_1.prisma.user.findFirst({
             where: { telegramId: BigInt(telegramId) },
         });
         if (user) {
-            await prisma.ignoredTask.deleteMany({
+            await prisma_client_1.prisma.ignoredTask.deleteMany({
                 where: { userId: user.id },
             });
             await ctx.answerCbQuery('✅ Ігнор-лист очищено!');
