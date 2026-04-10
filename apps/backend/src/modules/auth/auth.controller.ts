@@ -55,6 +55,7 @@ interface InternalCourseStats {
   total: number;
   deadlines: number;
   tasks: TaskDetail[];
+  hiddenTasks: TaskDetail[];
 }
 
 interface StatsData {
@@ -144,6 +145,7 @@ export class AuthController {
       });
       const allCourses = coursesRes.data.courses || [];
       const ignoredCourseIds = await this.usersService.getIgnoredCourses(user.id);
+      const ignoredTaskIds = await this.usersService.getIgnoredTasks(user.id);
       
       const courses = allCourses.filter(c => c.id && !ignoredCourseIds.includes(c.id));
       const hiddenCoursesList = allCourses.filter(c => c.id && ignoredCourseIds.includes(c.id)).map(c => ({ id: c.id!, name: c.name || 'Курс' }));
@@ -172,7 +174,9 @@ export class AuthController {
               'Викладач';
 
             const upcomingTasks: TaskDetail[] = [];
+            const hiddenTasks: TaskDetail[] = [];
             let courseDeadlines = 0;
+            let visibleTasksCount = 0;
 
             assignments.forEach((work) => {
               const submission = submissions.find(
@@ -182,6 +186,8 @@ export class AuthController {
                 submission?.state === 'TURNED_IN' ||
                 submission?.state === 'RETURNED';
               if (isDone) return;
+
+              const isIgnored = ignoredTaskIds.includes(work.id || '');
 
               let isToday = false;
               let isOverdue = false;
@@ -200,13 +206,21 @@ export class AuthController {
                 if (isToday) courseDeadlines++;
               }
 
-              upcomingTasks.push({
+              const task: TaskDetail = {
+                id: work.id || '',
                 title: work.title || 'Без назви',
                 dueDate: dueDateString,
                 isOverdue,
                 isToday,
                 link: work.alternateLink || '',
-              });
+              };
+
+              if (isIgnored) {
+                hiddenTasks.push(task);
+              } else {
+                upcomingTasks.push(task);
+                visibleTasksCount++;
+              }
             });
 
             const completedCount = submissions.filter(
@@ -218,9 +232,10 @@ export class AuthController {
               name: course.name || 'Курс',
               teacherName,
               completed: completedCount,
-              total: assignments.length,
+              total: visibleTasksCount + completedCount,
               deadlines: courseDeadlines,
               tasks: upcomingTasks,
+              hiddenTasks,
             };
           } catch {
             // ESLint fixed: прибрали _err
@@ -252,6 +267,7 @@ export class AuthController {
           progress:
             res.total > 0 ? Math.round((res.completed / res.total) * 100) : 0,
           upcomingTasks: res.tasks,
+          hiddenTasks: res.hiddenTasks,
         });
       });
 
@@ -357,6 +373,28 @@ export class AuthController {
     if (!user) throw new UnauthorizedException('User not found');
 
     await this.usersService.unhideCourse(user.id, courseId);
+    return { success: true };
+  }
+
+  @Post('tasks/:id/hide')
+  async hideTask(@Headers('authorization') authHeader: string, @Param('id') taskId: string) {
+    const token = authHeader?.split(' ')[1];
+    if (!token) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAccessToken(token);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    await this.usersService.hideTask(user.id, taskId);
+    return { success: true };
+  }
+
+  @Post('tasks/:id/unhide')
+  async unhideTask(@Headers('authorization') authHeader: string, @Param('id') taskId: string) {
+    const token = authHeader?.split(' ')[1];
+    if (!token) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAccessToken(token);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    await this.usersService.unhideTask(user.id, taskId);
     return { success: true };
   }
 }

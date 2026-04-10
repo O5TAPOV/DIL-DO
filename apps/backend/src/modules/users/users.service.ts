@@ -149,4 +149,27 @@ export class UsersService {
     });
     return ignored.map(ic => ic.courseId);
   }
+
+  async hideTask(userId: string, taskId: string) {
+    return await this.prisma.ignoredTask.upsert({
+      where: {
+        taskId_userId: { taskId, userId },
+      },
+      update: {},
+      create: { taskId, userId },
+    });
+  }
+
+  async unhideTask(userId: string, taskId: string) {
+    return await this.prisma.ignoredTask.deleteMany({
+      where: { taskId, userId },
+    });
+  }
+
+  async getIgnoredTasks(userId: string) {
+    const ignored = await this.prisma.ignoredTask.findMany({
+      where: { userId },
+    });
+    return ignored.map(it => it.taskId);
+  }
 }

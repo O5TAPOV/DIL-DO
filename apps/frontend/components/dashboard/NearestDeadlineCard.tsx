@@ -2,6 +2,7 @@
 import { Calendar, ExternalLink, CheckCircle2 } from 'lucide-react';
 
 interface Task {
+  id: string;
   title: string;
   dueDate: string | null;
   isOverdue: boolean;
