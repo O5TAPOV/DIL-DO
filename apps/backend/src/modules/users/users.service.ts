@@ -62,18 +62,32 @@ export class UsersService {
 
   // 1. Шукаємо юзера за його поточним Access Token
   async findByAccessToken(accessToken: string): Promise<User | null> {
+    if (!accessToken || accessToken === 'undefined' || accessToken === 'null') {
+      console.warn('[UsersService] findByAccessToken: received empty or invalid token string');
+      return null;
+    }
+
     let user = await this.prisma.user.findFirst({
       where: { accessToken },
     });
 
     if (user) return user;
 
+    console.log(`[UsersService] Token not found in DB, validating with Google... (Token start: ${accessToken.substring(0, 10)}...)`);
+
     try {
-      const oauth2Client = new google.auth.OAuth2();
+      // Використовуємо конструктор з ID/Secret для стабільності на проді
+      const oauth2Client = new google.auth.OAuth2(
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_CLIENT_SECRET,
+      );
+      
       oauth2Client.setCredentials({ access_token: accessToken });
 
       const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
-      const userInfo = await oauth2.userinfo.get();
+      
+      // Явно передаємо auth у виклик — це надійніше в деяких версіях googleapis
+      const userInfo = await oauth2.userinfo.get({ auth: oauth2Client });
 
       if (userInfo.data.email) {
         user = await this.prisma.user.update({
@@ -83,9 +97,13 @@ export class UsersService {
         console.log(`[UsersService] User re-linked by email: ${user.email}`);
         return user;
       }
-    } catch (error) {
-      // Змінив 'e' на 'error' для ESLint
-      console.error('[UsersService] Token validation failed:', error);
+    } catch (error: any) {
+      const status = error.response?.status || error.status || error.code;
+      console.error(`[UsersService] Google Token validation failed (Status: ${status}):`, error.message);
+      
+      if (status === 401) {
+        console.warn('[UsersService] Token is definitively invalid or expired according to Google');
+      }
     }
 
     return null;
