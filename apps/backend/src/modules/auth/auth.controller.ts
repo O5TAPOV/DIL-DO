@@ -58,6 +58,18 @@ interface InternalCourseStats {
   deadlines: number;
   tasks: TaskDetail[];
   hiddenTasks: TaskDetail[];
+  rawSubmissions: any[];
+  rawAssignments: any[];
+}
+
+interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  icon: string;
+  reference?: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
 }
 
 interface StatsData {
@@ -66,6 +78,16 @@ interface StatsData {
   efficiency: number;
   detailedCourses: CourseDetail[];
   hiddenCourses: { id: string; name: string }[];
+  gamification: {
+    level: number;
+    xp: number;
+    streak: number;
+    rank: string;
+    nextLevelExperience: number;
+    totalCompleted: number;
+  };
+  activityHistory: { date: string; count: number }[];
+  achievements: Achievement[];
 }
 
 @Controller('auth')
@@ -238,6 +260,8 @@ export class AuthController {
               deadlines: courseDeadlines,
               tasks: upcomingTasks,
               hiddenTasks,
+              rawSubmissions: submissions,
+              rawAssignments: assignments,
             };
           } catch {
             // ESLint fixed: прибрали _err
@@ -254,11 +278,19 @@ export class AuthController {
         totalCompleted = 0,
         totalDeadlines = 0;
       const detailedCourses: CourseDetail[] = [];
+      const allSubmissions: any[] = []; // Для аналітики
+      const allUpcomingTasksMap: TaskDetail[] = [];
 
       results.forEach((res) => {
         totalAssignments += res.total;
         totalCompleted += res.completed;
         totalDeadlines += res.deadlines;
+        allUpcomingTasksMap.push(...res.tasks);
+        allSubmissions.push(...res.rawSubmissions.map(s => {
+          // Шукаємо дедлайн для цієї роботи в rawAssignments
+          const work = res.rawAssignments.find(w => w.id === s.courseWorkId);
+          return { ...s, dueDate: work?.dueDate, dueTime: work?.dueTime };
+        }));
 
         detailedCourses.push({
           id: res.id,
@@ -273,6 +305,156 @@ export class AuthController {
         });
       });
 
+      // --- ЛОГІКА ГЕЙМІФІКАЦІЇ ТА АНАЛІТИКИ ---
+      
+      // 1. XP та Рівень
+      const xp = totalCompleted * 50;
+      const level = Math.floor(Math.sqrt(xp / 100)) + 1;
+      const nextLevelExperience = Math.pow(level, 2) * 100;
+      
+      const ranks = [
+        "Student Intern", "Deadline Fighter", "Task Assassin", 
+        "Academic Architect", "Grade Hunter", "Classroom Ranger", 
+        "Optimizer Master", "University Legend", "DIL-DO LEGEND"
+      ];
+      const rankIdx = Math.min(Math.floor(level / 10), ranks.length - 1);
+      const rank = level >= 100 ? "DIL-DO LEGEND" : ranks[rankIdx];
+
+      // 2. Історія активності (для графіка)
+      const activityMap: Record<string, number> = {};
+      const completedSubmissions = allSubmissions.filter(s => s.state === 'TURNED_IN' || s.state === 'RETURNED');
+      
+      completedSubmissions.forEach(sub => {
+        if (sub.updateTime) {
+          const date = new Date(sub.updateTime).toISOString().split('T')[0];
+          activityMap[date] = (activityMap[date] || 0) + 1;
+        }
+      });
+
+      const activityHistory = Object.entries(activityMap)
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, count]) => ({ date, count }));
+
+      // 3. Стріки (Hard Mode: здав сьогодні + безперервність)
+      const submissionDays = Object.keys(activityMap).sort().reverse();
+      let streak = 0;
+      const todayStr = new Date().toISOString().split('T')[0];
+      const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+
+      if (submissionDays.includes(todayStr) || submissionDays.includes(yesterdayStr)) {
+        let currentCheck = submissionDays.includes(todayStr) ? new Date(todayStr) : new Date(yesterdayStr);
+        while (submissionDays.includes(currentCheck.toISOString().split('T')[0])) {
+          streak++;
+          currentCheck.setDate(currentCheck.getDate() - 1);
+        }
+      }
+
+      // 4. Ачівки (Achievements) — Колекція пасхалок
+      const achievements: Achievement[] = [
+        {
+          id: 'first_blood',
+          title: 'FIRST BLOOD',
+          description: 'Здано найпершу роботу в житті проєкту.',
+          unlocked: totalCompleted >= 1,
+          icon: '🩸',
+          rarity: 'common',
+          reference: 'Mortal Kombat / CS 1.6'
+        },
+        {
+          id: 'gas_gas_gas',
+          title: 'GAS GAS GAS',
+          description: 'Здано 3 або більше робіт за один день. Eurobeat інтенсифікується!',
+          unlocked: activityHistory.some(a => a.count >= 3),
+          icon: '🏎️',
+          rarity: 'rare',
+          reference: 'Initial D'
+        },
+        {
+          id: 'nanomachines_son',
+          title: 'Nanomachines, son!',
+          description: 'Досягнуто 5 рівня. Твердість освіти зростає у відповідь на фізичну травму!',
+          unlocked: level >= 5,
+          icon: '🦾',
+          rarity: 'rare',
+          reference: 'Metal Gear Rising'
+        },
+        {
+          id: 'bankai',
+          title: 'BANKAI!',
+          description: 'Досягнуто 10 рівня. Ваша заліковка вивільнила свою справжню форму.',
+          unlocked: level >= 10,
+          icon: '⚔️',
+          rarity: 'epic',
+          reference: 'Bleach'
+        },
+        {
+          id: 'rules_of_nature',
+          title: 'RULES OF NATURE!',
+          description: 'Здано роботу менш ніж за 1 годину до дедлайну. AND THEY RUN WHEN THE SUN COMES UP!',
+          unlocked: completedSubmissions.some(sub => {
+            if (!sub.updateTime || !sub.dueDate?.day) return false;
+            const subDate = new Date(sub.updateTime);
+            const dueDate = new Date(sub.dueDate.year, sub.dueDate.month - 1, sub.dueDate.day, sub.dueTime?.hours || 23, sub.dueTime?.minutes || 59);
+            const diffMs = dueDate.getTime() - subDate.getTime();
+            return diffMs > 0 && diffMs < 3600000; // Менше 1 години до дедлайну
+          }),
+          icon: '🐆',
+          rarity: 'epic',
+          reference: 'Metal Gear Rising'
+        },
+        {
+          id: 'omae_wa',
+          title: 'Omae Wa Mou Shindeiru',
+          description: 'Здано роботу, яка була прострочена на 7+ днів. Нані?!',
+          unlocked: completedSubmissions.some(sub => {
+            if (!sub.updateTime || !sub.dueDate?.day) return false;
+            const subDate = new Date(sub.updateTime);
+            const dueDate = new Date(sub.dueDate.year, sub.dueDate.month - 1, sub.dueDate.day, sub.dueTime?.hours || 23, sub.dueTime?.minutes || 59);
+            const diffMs = subDate.getTime() - dueDate.getTime();
+            return diffMs > (7 * 24 * 3600000); // Більше 7 днів після дедлайну
+          }),
+          icon: '🗯️',
+          rarity: 'rare',
+          reference: 'Hokuto no Ken'
+        },
+        {
+          id: 'yare_yare',
+          title: 'Yare Yare Daze',
+          description: 'Приховано 5 завдань. Який клопіт ці дедлайни...',
+          unlocked: ignoredTaskIds.length >= 5,
+          icon: '🧢',
+          rarity: 'common',
+          reference: 'JoJo\'s Bizarre Adventure'
+        },
+        {
+          id: 'solid_snake',
+          title: 'Solid Snake',
+          description: 'Утримуйте стрік здач протягом 7 днів поспіль.',
+          unlocked: streak >= 7,
+          icon: '🐍',
+          rarity: 'legendary',
+          reference: 'Metal Gear Solid'
+        },
+        {
+          id: 'nier_automata',
+          title: 'Weight of the World',
+          description: 'Мати більше 15 активних завдань одночасно. Світ тисне на плечі.',
+          unlocked: totalAssignments >= 15,
+          icon: '🤖',
+          rarity: 'rare',
+          reference: 'Nier: Automata'
+        },
+        {
+          id: 'to_be_continued',
+          title: 'To Be Continued...',
+          description: 'Отримано першу прострочку. *Roundabout інтенсифікується*',
+          unlocked: detailedCourses.some(c => c.upcomingTasks.some(t => t.isOverdue)),
+          icon: '➡️',
+          rarity: 'common',
+          reference: 'JoJo\'s Bizarre Adventure'
+        }
+      ];
+
       const responseData: StatsData = {
         courses: courses.length,
         deadlines: totalDeadlines,
@@ -282,6 +464,16 @@ export class AuthController {
             : 0,
         detailedCourses,
         hiddenCourses: hiddenCoursesList,
+        gamification: {
+          level,
+          xp,
+          streak,
+          rank,
+          nextLevelExperience,
+          totalCompleted,
+        },
+        activityHistory,
+        achievements,
       };
 
       this.statsCache.set(token, { data: responseData, timestamp: Date.now() });

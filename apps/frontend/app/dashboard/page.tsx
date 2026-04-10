@@ -18,14 +18,20 @@ import {
   ChevronDown,
   Send,
   EyeOff,
-  Eye
+  Eye,
+  LogOut,
+  RefreshCw
 } from 'lucide-react'; 
 import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
 import { StatCard } from '@/components/dashboard/StatCard'; 
-// Імпортуємо наш розумний фетч
 import { fetchWithAuth } from '@/lib/api'; 
 import { NearestDeadlineCard } from '@/components/dashboard/NearestDeadlineCard';
 import { RandomTaskSpinner } from '@/components/dashboard/RandomTaskSpinner';
+
+// --- НАШІ НОВІ КОМПОНЕНТИ ---
+import { DashboardHUD } from '@/components/dashboard/DashboardHUD';
+import { ActivityChart } from '@/components/dashboard/ActivityChart';
+import { AchievementsGallery } from '@/components/dashboard/AchievementsGallery';
 
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
@@ -50,12 +56,32 @@ interface Course {
   hiddenTasks: Task[];
 }
 
+interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  icon: string;
+  reference?: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+}
+
 interface Stats {
   courses: number;
   deadlines: number;
   efficiency: number;
   detailedCourses: Course[];
   hiddenCourses?: { id: string; name: string }[];
+  gamification: {
+    level: number;
+    xp: number;
+    streak: number;
+    rank: string;
+    nextLevelExperience: number;
+    totalCompleted: number;
+  };
+  activityHistory: { date: string; count: number }[];
+  achievements: Achievement[];
 }
 
 // --- Модальне вікно для повного списку завдань ---
@@ -571,21 +597,22 @@ function DashboardContent() {
             disabled={loading || isRefreshing}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
           >
-            <RotateCw className={`w-6 h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+            <RefreshCw className={`w-6 h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
           
           <button 
             onClick={handleLogout}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] border border-red-500/20 transition-all active:scale-95"
           >
-            <X className="w-6 h-6 text-red-500" />
+            <LogOut className="w-6 h-6 text-red-500" />
           </button>
         </div>
       </header>
 
       {loading ? <StatsSkeleton /> : (
         <div className="space-y-16">
-          {/* СЕКЦІЯ СТАТИСТИКИ ТА ДЕДЛАЙНІВ */}
+          {/* СЕКЦІЯ RPG HUD */}
+          {stats && <DashboardHUD data={stats.gamification} />}
           <div className="space-y-8">
             <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* Кількість курсів */}
@@ -608,6 +635,9 @@ function DashboardContent() {
             {/* РУЛЕТКА БОРГІВ (на всю ширину під картками) */}
             <RandomTaskSpinner courses={stats?.detailedCourses || []} />
           </div>
+
+          {/* АНАЛІТИЧНИЙ ГРАФІК (BI-NANCE STYLE) */}
+          {stats && <ActivityChart data={stats.activityHistory} />}
 
           <section>
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
@@ -656,6 +686,9 @@ function DashboardContent() {
                </div>
             </motion.section>
           )}
+
+          {/* ЗАЛ СЛАВИ (ГІК-АЧІВКИ) */}
+          {stats && <AchievementsGallery achievements={stats.achievements} />}
         </div>
       )}
     </div>

@@ -7,12 +7,15 @@
   ],
   "scripts": {
     "install:all": "npm install",
+    "postinstall": "npx prisma generate --schema=apps/backend/prisma/schema.prisma",
     "build:all": "npm run build -w apps/backend && npm run build -w apps/frontend",
     "dev": "npx concurrently \"npm run start:dev -w apps/backend\" \"npm run dev -w apps/frontend\"",
     "start": "npx concurrently \"npm run start:prod -w apps/backend\" \"npm run start -w apps/frontend\"",
     "deploy": "git checkout main && git merge dev && git push origin main && git checkout dev"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "@tailwindcss/postcss": "^4.2.2",
+    "concurrently": "^8.2.2",
+    "tailwindcss": "^4.2.2"
   }
 }
