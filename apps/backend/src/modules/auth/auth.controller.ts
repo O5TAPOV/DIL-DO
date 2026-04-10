@@ -30,6 +30,7 @@ interface GoogleRequest {
 }
 
 interface TaskDetail {
+  id: string;
   title: string;
   dueDate: string | null;
   isOverdue: boolean;
@@ -45,6 +46,7 @@ interface CourseDetail {
   total: number;
   progress: number;
   upcomingTasks: TaskDetail[];
+  hiddenTasks: TaskDetail[];
 }
 
 interface InternalCourseStats {
