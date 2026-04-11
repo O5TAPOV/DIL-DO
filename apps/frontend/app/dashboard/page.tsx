@@ -39,7 +39,7 @@ import { CustomSelect } from '@/components/dashboard/SortSelect';
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
 
-interface Task {
+export interface Task {
   id: string;
   title: string;
   dueDate: string | null;
@@ -48,7 +48,7 @@ interface Task {
   link: string;
 }
 
-interface Course {
+export interface Course {
   id: string;
   name: string;
   teacherName: string;
