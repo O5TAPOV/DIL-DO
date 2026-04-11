@@ -228,20 +228,20 @@ export class AuthController {
         async (course): Promise<InternalCourseStats | null> => {
           if (!course.id) return null;
           try {
-            const [workRes, subRes] = await Promise.all([
+            const [workRes, subRes, teachersRes] = await Promise.all([
               classroom.courses.courseWork.list({ courseId: course.id }),
               classroom.courses.courseWork.studentSubmissions.list({
                 courseId: course.id,
                 courseWorkId: '-',
                 userId: 'me',
-              })
+              }),
+              classroom.courses.teachers.list({ courseId: course.id }).catch(() => null)
             ]);
 
             const assignments = workRes.data.courseWork || [];
             const submissions = subRes.data.studentSubmissions || [];
             
-            // Замість API-дзвінка до teachers.list, який уповільнює дашборд
-            const teacherName = 'Викладач'; 
+            const teacherName = teachersRes?.data?.teachers?.[0]?.profile?.name?.fullName || 'Викладач';
 
             const upcomingTasks: TaskDetail[] = [];
             const hiddenTasks: TaskDetail[] = [];
