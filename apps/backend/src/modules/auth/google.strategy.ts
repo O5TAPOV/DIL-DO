@@ -1,9 +1,11 @@
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, VerifyCallback } from 'passport-google-oauth20';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 @Injectable()
 export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
+  private readonly logger = new Logger(GoogleStrategy.name);
+
   constructor() {
     super({
       clientID: process.env.GOOGLE_CLIENT_ID,
@@ -40,9 +42,9 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
   ): Promise<any> {
     /* eslint-disable @typescript-eslint/no-unsafe-assignment */
     /* eslint-disable @typescript-eslint/no-unsafe-member-access */
-    console.log('--- GOOGLE TOKENS ---');
-    console.log('Access:', accessToken ? 'YES' : 'NO');
-    console.log('Refresh:', refreshToken ? 'YES' : 'NO');
+    this.logger.log('--- GOOGLE TOKENS ---');
+    this.logger.log(`Access: ${accessToken ? 'YES' : 'NO'}`);
+    this.logger.log(`Refresh: ${refreshToken ? 'YES' : 'NO'}`);
     const { name, emails, photos } = profile;
     const user = {
       email: emails[0].value,

@@ -32,6 +32,9 @@ import { RandomTaskSpinner } from '@/components/dashboard/RandomTaskSpinner';
 import { DashboardHUD } from '@/components/dashboard/DashboardHUD';
 import { ActivityChart } from '@/components/dashboard/ActivityChart';
 import { AchievementsGallery } from '@/components/dashboard/AchievementsGallery';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { CourseCard } from '@/components/dashboard/CourseCard';
+import { CustomSelect } from '@/components/dashboard/SortSelect';
 
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
@@ -165,230 +168,6 @@ const CourseTasksModal = ({
   </AnimatePresence>
 );
 
-// --- Картка курсу ---
-const CourseCard = ({ 
-  course, 
-  onHide,
-  onHideTask,
-  onUnhideTask 
-}: { 
-  course: Course, 
-  onHide: (id: string) => void,
-  onHideTask: (taskId: string) => void,
-  onUnhideTask: (taskId: string) => void 
-}) => {
-  const [showModal, setShowModal] = useState(false);
-  const [showHidden, setShowHidden] = useState(false);
-  
-  const hasTasks = course.upcomingTasks.length > 0;
-  const hasHiddenNodes = course.hiddenTasks && course.hiddenTasks.length > 0;
-  const isEverythingDone = course.total > 0 && course.completed === course.total;
-
-  return (
-    <Fragment>
-      <motion.div 
-        layout
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="p-6 bg-white/[0.04] backdrop-blur-2xl rounded-[32px] border border-white/10 hover:border-blue-500/30 transition-all group flex flex-col min-h-[340px] shadow-2xl"
-      >
-        <div className="flex justify-between items-start mb-2 gap-3">
-          <h3 className="text-xl font-bold text-white leading-tight group-hover:text-blue-400 transition-colors line-clamp-2 min-h-[3.5rem] flex-1">
-            {course.name}
-          </h3>
-          <div className="flex flex-col items-end gap-1">
-            <span className="text-2xl font-black text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
-              {course.progress}%
-            </span>
-            <button onClick={() => onHide(course.id)} title="Сховати курс" className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/5 active:scale-95">
-              <EyeOff className="w-4 h-4 text-white/40 hover:text-white" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 mb-6 px-3 py-1.5 bg-white/5 rounded-xl w-fit border border-white/5">
-          <User className="w-3.5 h-3.5 text-blue-400" />
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
-            {course.teacherName || "Не вказано"}
-          </p>
-        </div>
-
-        <div className="h-2 w-full bg-white/10 rounded-full mb-6 overflow-hidden border border-white/5">
-          <motion.div 
-            initial={{ width: 0 }}
-            animate={{ width: `${course.progress}%` }}
-            transition={{ duration: 1.2, ease: "circOut" }}
-            className="h-full bg-gradient-to-r from-blue-600 via-blue-400 to-cyan-300 shadow-[0_0_15px_rgba(59,130,246,0.5)]"
-          />
-        </div>
-
-        <div className="space-y-3 flex-1">
-          {hasTasks ? (
-            course.upcomingTasks.slice(0, 3).map((task) => (
-              <div 
-                key={task.id} 
-                className="flex items-start gap-3 p-3 bg-white/[0.05] rounded-2xl border border-white/10 hover:bg-white/[0.1] transition-all group/task-item"
-              >
-                <a href={task.link} target="_blank" rel="noopener noreferrer" className="flex-1 min-w-0 flex gap-3">
-                    {task.isOverdue ? (
-                    <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
-                    ) : (
-                    <FileText className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-gray-100 truncate group-hover/task-item:text-blue-300 transition-colors">
-                        {task.title}
-                    </p>
-                    <p className={`text-[10px] font-black uppercase tracking-tight ${
-                        task.isOverdue ? 'text-red-400' : 'text-gray-400'
-                    }`}>
-                        {task.isOverdue 
-                        ? '⚠️ ПРОСТРОЧЕНО' 
-                        : task.dueDate 
-                            ? `📅 ДО ${task.dueDate}` 
-                            : '📑 БЕЗ ДЕДЛАЙНУ'}
-                    </p>
-                    </div>
-                </a>
-                <button 
-                  onClick={() => onHideTask(task.id)}
-                  title="Приховати (неможливо здати)"
-                  className="mt-0.5 opacity-0 group-hover/task-item:opacity-100 p-1 bg-red-500/10 hover:bg-red-500/20 rounded-md border border-red-500/10 transition-all"
-                >
-                  <EyeOff className="w-3.5 h-3.5 text-red-500" />
-                </button>
-              </div>
-            ))
-          ) : (
-            <div className="flex flex-col items-center gap-2 py-6 justify-center bg-black/20 rounded-2xl border border-dashed border-white/10">
-              <CheckCircle2 className={`w-6 h-6 ${isEverythingDone ? 'text-green-500' : 'text-gray-700'}`} />
-              <span className="text-[11px] font-black uppercase tracking-[0.2em] text-gray-500 text-center px-4">
-                {isEverythingDone ? 'КУРС ЗАВЕРШЕНО! 🎉' : 'ЗАВДАНЬ НЕ ЗНАЙДЕНО'}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2 mt-4">
-            {course.upcomingTasks.length > 3 && (
-            <button 
-                onClick={() => setShowModal(true)}
-                className="w-full py-2.5 bg-blue-500/10 hover:bg-blue-500/20 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 hover:text-blue-300 transition-all border border-blue-500/20 active:scale-95"
-            >
-                + Дивитись ще {course.upcomingTasks.length - 3}
-            </button>
-            )}
-
-            {hasHiddenNodes && (
-               <div className="space-y-2">
-                  <button 
-                    onClick={() => setShowHidden(!showHidden)}
-                    className="w-full py-2 bg-white/5 hover:bg-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest text-gray-500 flex items-center justify-center gap-2 transition-all"
-                  >
-                    {showHidden ? 'Сховати приховані' : `Приховані завдання (${course.hiddenTasks.length})`}
-                    <ChevronDown className={`w-3 h-3 transition-transform ${showHidden ? 'rotate-180' : ''}`} />
-                  </button>
-                  
-                  <AnimatePresence>
-                    {showHidden && (
-                        <motion.div 
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          className="space-y-2 overflow-hidden"
-                        >
-                            {course.hiddenTasks.map(t => (
-                                <div key={t.id} className="flex items-center justify-between p-2 bg-black/30 rounded-xl border border-white/5">
-                                   <span className="text-[10px] text-gray-600 truncate flex-1 px-2">{t.title}</span>
-                                   <button 
-                                      onClick={() => onUnhideTask(t.id)}
-                                      className="p-1.5 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg text-blue-400"
-                                      title="Відновити"
-                                   >
-                                      <RotateCw className="w-3 h-3" />
-                                   </button>
-                                </div>
-                            ))}
-                        </motion.div>
-                    )}
-                  </AnimatePresence>
-               </div>
-            )}
-        </div>
-      </motion.div>
-
-      {showModal && (
-        <CourseTasksModal 
-          course={course} 
-          onClose={() => setShowModal(false)} 
-          onHideTask={onHideTask}
-        />
-      )}
-    </Fragment>
-  );
-};
-
-const CustomSelect = ({ value, onChange }: { value: SortOption; onChange: (v: SortOption) => void }) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  const options: { id: SortOption; label: string; icon: string }[] = [
-    { id: 'priority', label: 'Пріоритет (Хвости)', icon: '🔥' },
-    { id: 'overdue', label: 'Лише прострочені', icon: '⚠️' },
-    { id: 'progress-asc', label: 'Найнижчий прогрес', icon: '📉' },
-    { id: 'progress-desc', label: 'Найвищий прогрес', icon: '📈' },
-    { id: 'name', label: 'За назвою (А-Я)', icon: '🅰️' },
-  ];
-
-  const selectedOption = options.find(o => o.id === value);
-
-  return (
-    <div className="relative z-40 w-full md:w-72">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-5 py-3.5 bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-[22px] hover:bg-white/[0.06] transition-all active:scale-95 group"
-      >
-        <span className="text-[11px] font-black uppercase tracking-widest text-white/90 flex items-center gap-3">
-          <span className="text-base">{selectedOption?.icon}</span>
-          {selectedOption?.label}
-        </span>
-        <ChevronDown className={`w-4 h-4 text-white/30 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 5, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            className="absolute top-full left-0 right-0 mt-2 p-2 bg-[#0A0A0A]/95 backdrop-blur-2xl border border-white/10 rounded-[26px] shadow-[0_20px_50px_rgba(0,0,0,0.5)] overflow-hidden"
-          >
-            {options.map((opt) => (
-              <button
-                key={opt.id}
-                onClick={() => {
-                  onChange(opt.id);
-                  setIsOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-[18px] text-[11px] font-bold uppercase tracking-wider transition-all ${
-                  value === opt.id 
-                    ? 'bg-blue-500/20 text-blue-400 border border-blue-500/20' 
-                    : 'text-white/60 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <span className="text-base">{opt.icon}</span>
-                {opt.label}
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      
-      {/* Клікнув повз — закрив */}
-      {isOpen && <div className="fixed inset-0 z-[-1]" onClick={() => setIsOpen(false)} />}
-    </div>
-  );
-};
-
 // --- Компонент Дашборду ---
 function DashboardContent() {
   const searchParams = useSearchParams();
@@ -401,10 +180,10 @@ function DashboardContent() {
 
   useEffect(() => {
     const urlToken = searchParams.get('token');
-    const savedToken = localStorage.getItem('google_access_token');
+    const savedToken = localStorage.getItem('dil_app_token');
 
     if (urlToken) {
-      localStorage.setItem('google_access_token', urlToken);
+      localStorage.setItem('dil_app_token', urlToken);
       setToken(urlToken);
       // Прибираємо параметри з URL чистіше
       const url = new URL(window.location.href);
@@ -416,14 +195,14 @@ function DashboardContent() {
     } else {
       // Якщо ми тут опинились випадково при переході - не редиректимо миттєво
       const timer = setTimeout(() => {
-        if (!localStorage.getItem('google_access_token')) window.location.href = '/';
+        if (!localStorage.getItem('dil_app_token')) window.location.href = '/';
       }, 500);
       return () => clearTimeout(timer);
     }
   }, [searchParams]);
 
   const handleLogout = () => {
-    localStorage.removeItem('google_access_token');
+    localStorage.removeItem('dil_app_token');
     window.location.href = '/';
   };
 
@@ -612,7 +391,7 @@ function DashboardContent() {
       {loading ? <StatsSkeleton /> : (
         <div className="space-y-16">
           {/* СЕКЦІЯ RPG HUD */}
-          {stats && <DashboardHUD data={stats.gamification} />}
+          {stats && <ErrorBoundary><DashboardHUD data={stats.gamification} /></ErrorBoundary>}
           <div className="space-y-8">
             <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* Кількість курсів */}
@@ -633,11 +412,13 @@ function DashboardContent() {
             </section>
 
             {/* РУЛЕТКА БОРГІВ (на всю ширину під картками) */}
-            <RandomTaskSpinner courses={stats?.detailedCourses || []} />
+            <ErrorBoundary>
+              <RandomTaskSpinner courses={stats?.detailedCourses || []} />
+            </ErrorBoundary>
           </div>
 
           {/* АНАЛІТИЧНИЙ ГРАФІК (BI-NANCE STYLE) */}
-          {stats && <ActivityChart data={stats.activityHistory} />}
+          {stats && <ErrorBoundary><ActivityChart data={stats.activityHistory} /></ErrorBoundary>}
 
           <section>
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
@@ -653,13 +434,14 @@ function DashboardContent() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               <AnimatePresence mode="popLayout">
                 {sortedCourses.map((course) => (
-                  <CourseCard 
-                    key={course.id} 
-                    course={course} 
-                    onHide={handleHideCourse}
-                    onHideTask={handleHideTask}
-                    onUnhideTask={handleUnhideTask}
-                  />
+                  <ErrorBoundary key={course.id}>
+                    <CourseCard 
+                      course={course} 
+                      onHide={handleHideCourse}
+                      onHideTask={handleHideTask}
+                      onUnhideTask={handleUnhideTask}
+                    />
+                  </ErrorBoundary>
                 ))}
               </AnimatePresence>
             </div>
@@ -688,7 +470,7 @@ function DashboardContent() {
           )}
 
           {/* ЗАЛ СЛАВИ (ГІК-АЧІВКИ) */}
-          {stats && <AchievementsGallery achievements={stats.achievements} />}
+          {stats && <ErrorBoundary><AchievementsGallery achievements={stats.achievements} /></ErrorBoundary>}
         </div>
       )}
     </div>
@@ -704,7 +486,9 @@ export default function DashboardPage() {
           <RotateCw className="w-8 h-8 text-blue-500 animate-spin" />
         </div>
       }>
-        <DashboardContent />
+        <ErrorBoundary>
+          <DashboardContent />
+        </ErrorBoundary>
       </Suspense>
     </div>
   );

@@ -279,6 +279,12 @@ export class NotificationsService {
           ...keyboard,
         },
       );
+
+      // Якщо всі хвости закриті — надсилаємо стікер похвали!
+      if (coursesWithTasks.length === 0) {
+        const { sendPraiseSticker } = require('../sticker-logic');
+        await sendPraiseSticker(telegramId);
+      }
     } catch (error) {
       this.logger.error(`[CRITICAL] Error for ${telegramId}: ${error}`);
     }

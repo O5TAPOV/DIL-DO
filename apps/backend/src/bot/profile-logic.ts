@@ -38,7 +38,6 @@ export const showProfile = async (ctx: Context) => {
       Markup.button.callback('➕ 5хв', 'time_shift:5'),
     ],
     [Markup.button.callback(user.wantsUpdateDigest ? '🔕 Вимкнути новини' : '🔔 Отримувати новини', toggleAction)],
-    [Markup.button.callback('🗑 Скинути ігнор-лист', 'clear_ignore')],
     [Markup.button.callback('🏠 Головне меню', 'refresh_tasks')],
   ];
 

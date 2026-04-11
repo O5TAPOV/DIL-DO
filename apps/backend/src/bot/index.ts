@@ -53,6 +53,10 @@ export const launchBot = () => {
   // Реєструємо всі обробники з command.ts
   registerHandlers(bot);
 
+  // Реєструємо обробники для стікерів
+  const { registerStickerHandlers } = require('./sticker-logic');
+  registerStickerHandlers(bot);
+
   // Головна команда старт
   bot.start(async (ctx) => {
     const payload = ctx.payload; // Отримуємо код d422f7...
@@ -92,8 +96,14 @@ export const launchBot = () => {
 
     // Якщо коду немає — просто вітаємо
     await ctx.reply(
-      'Привіт! Помічник... готовий до роботи. 🚀',
-      mainKeyboard(),
+      '🎓 **Привіт! Я — твій DIL-DO помічник!**\n\n' +
+      'Моя головна задача — нагадувати тобі про всі дедлайни в Classroom та контролювати успішність, щоб ти міг спокійно спати!\n\n' +
+      '🔹 Використовуй меню нижче для управління своїм профілем та оновлення статусів.\n' +
+      '🔹 Якщо ти тут вперше — зайди на сайт DIL-DO і підключи бота через свій дашборд!',
+      {
+        parse_mode: 'Markdown',
+        ...mainKeyboard()
+      }
     );
   });
 

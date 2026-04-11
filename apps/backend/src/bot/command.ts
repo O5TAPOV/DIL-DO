@@ -204,11 +204,12 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     await ctx.reply('Дія скасована.', mainKeyboard());
   });
 
+  const ADMIN_ID = process.env.ADMIN_TELEGRAM_ID || '666793447';
+
   // --- КОМАНДА /draft (Тільки для Адміна) ---
   bot.command('draft', async (ctx) => {
-    const adminChatId = process.env.FEEDBACK_CHAT_ID;
-    if (ctx.chat.id.toString() !== adminChatId) {
-      return ctx.reply('⚠️ Ця команда доступна тільки в адмін-чаті.');
+    if (ctx.from?.id.toString() !== ADMIN_ID) {
+      return ctx.reply('⚠️ Ця команда доступна тільки адміністратору.');
     }
 
     const rawText = ctx.payload;
@@ -289,6 +290,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   // -- ОБРОБКА РОЗСИЛКИ (Admins only) --
 
   bot.action(/^broadcast_confirm:(.+)$/, async (ctx) => {
+    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
 
@@ -315,6 +317,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action(/^broadcast_cancel:(.+)$/, async (ctx) => {
+    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     await prisma.broadcast.update({
       where: { id: draftId },
@@ -324,6 +327,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action('broadcast_later', async (ctx) => {
+    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
     const mCtx = ctx as CallbackCtx;
     // Шукаємо ID чернетки в кнопках попереднього повідомлення
     const draftId = (mCtx.callbackQuery as any).message?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.split(':')[1];
@@ -342,6 +346,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action(/^br_shift:(.+):(-?\d+)$/, async (ctx) => {
+    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     const shift = parseInt(ctx.match[2], 10);
 
@@ -364,6 +369,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action(/^br_approve:(.+)$/, async (ctx) => {
+    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
     if (!draft || !draft.remindAt) return ctx.answerCbQuery('❌ Помилка.');

@@ -15,8 +15,8 @@ export default function Home() {
 
   useEffect(() => {
     const handleMount = () => {
-      const token = localStorage.getItem('google_access_token');
-      if (token) {
+      const token = localStorage.getItem('dil_app_token');
+      if (token && token !== 'null') {
         setIsLogged(true);
       }
       setLoading(false);

@@ -13,8 +13,8 @@ const [isLogged, setIsLogged] = useState(false)
 const LOGIN_URL = `${process.env.NEXT_PUBLIC_API_URL || 'https://dil-do-backend.up.railway.app'}/auth/google`
 
 useEffect(() => {
-  const token = localStorage.getItem('google_access_token')
-  if (token) {
+  const token = localStorage.getItem('dil_app_token')
+  if (token && token !== 'null') {
     // Використовуємо такий самий трюк із setTimeout, щоб заспокоїти ESLint
     setTimeout(() => {
       setIsLogged(true)
@@ -23,7 +23,8 @@ useEffect(() => {
 }, [])
 
 const handleLogout = () => {
-    localStorage.removeItem('google_access_token');
+    localStorage.removeItem('dil_app_token');
+    localStorage.removeItem('google_access_token'); // на всякий випадок чистимо старе
     localStorage.removeItem('user_name'); // якщо зберігаєш ім'я
     window.location.href = '/'; // рефреш сторінки, щоб скинути стейт
   };

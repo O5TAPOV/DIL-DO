@@ -12,7 +12,6 @@ model User {
   createdAt           DateTime         @default(now())
   email               String           @unique
   refreshToken        String?
-  currentStreak       Int              @default(0)
   lastTaskClosedAt    DateTime?
   morningDigestTime   String           @default("08:00")
   name                String?
@@ -21,7 +20,7 @@ model User {
   silentModeStart     String           @default("23:00")
   telegramConnectCode String?          @unique
   telegramId          BigInt?          @unique
-  totalXp             Int              @default(0)
+  appToken            String?          @unique
   accessToken         String?
   firstName           String?
   lastName            String?

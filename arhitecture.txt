@@ -1,0 +1,46 @@
+DIL-DO/
+├── apps/
+│   ├── backend/                # NestJS API (Мозок системи)
+│   │   ├── src/
+│   │   │   ├── modules/
+│   │   │   │   ├── auth/       # Google OAuth 2.0 логіка
+│   │   │   │   ├── classroom/  # Робота з Google Classroom API
+│   │   │   │   ├── tasks/      # Логіка завдань та дедлайнів
+│   │   │   │   ├── users/      # Профілі, стріки, рівні
+│   │   │   │   └── notify/     # Наш "Nag Engine" (черги сповіщень)
+│   │   │   ├── common/         # Фільтри помилок, інтерцептори
+│   │   │   ├── main.ts         # Точка входу API
+│   │   │   └── app.module.ts
+│   │   ├── prisma/             # Схема бази даних (PostgreSQL)
+│   │   │   └── schema.prisma
+│   │   ├── .env                # Секрети бекенду
+│   │   └── package.json
+│   │
+│   ├── bot/                    # Telegram Bot (Node.js/Telegraf)
+│   │   ├── src/
+│   │   │   ├── commands/       # /start, /stats, /sync
+│   │   │   ├── scenes/         # Складні діалоги (напр. "Свій дедлайн")
+│   │   │   ├── keyboards/      # Інлайн-кнопки та меню
+│   │   │   ├── utils/          # Форматування ASCII-гілочок та емодзі
+│   │   │   └── index.ts        # Точка входу бота
+│   │   ├── .env                # Токен бота та URL бекенду
+│   │   └── package.json
+│   │
+│   └── frontend/               # Next.js (Telegram Mini App / Dashboard)
+│       ├── src/
+│       │   ├── app/            # Сторінки (App Router)
+│       │   ├── components/     # Графіки (Binance-style), Прогресбари
+│       │   ├── hooks/          # API-запити до бекенду
+│       │   └── store/          # Стейт-менеджмент (Zustand або Context)
+│       ├── public/             # Мемчики, іконки, картинки
+│       ├── tailwind.config.js
+│       └── package.json
+│
+├── docker/                     # Конфіги для Docker
+│   ├── postgres/
+│   └── docker-compose.yml      # Запуск бази однією командою
+│
+├── scripts/                    # Корисні скрипти для розгортання
+├── .gitignore
+├── README.md                   # Опис проєкту DIL-DO
+└── package.json                # Кореневий файл (Workspaces)

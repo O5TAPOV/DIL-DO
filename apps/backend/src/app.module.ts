@@ -5,6 +5,8 @@ import { GoogleStrategy } from './modules/auth/google.strategy';
 import { UsersService } from './modules/users/users.service';
 import { ScheduleModule } from '@nestjs/schedule';
 import { NotificationsModule } from './bot/notifications/notifications.module';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
@@ -12,9 +14,20 @@ import { NotificationsModule } from './bot/notifications/notifications.module';
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    ThrottlerModule.forRoot([{
+      ttl: 60000,
+      limit: 20,
+    }]),
     NotificationsModule,
   ],
   controllers: [AuthController],
-  providers: [GoogleStrategy, UsersService],
+  providers: [
+    GoogleStrategy, 
+    UsersService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    }
+  ],
 })
 export class AppModule {}

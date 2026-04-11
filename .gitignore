@@ -3,7 +3,6 @@ node_modules/
 dist/
 build/
 *.tsbuildinfo
-supabase-password.txt
-arhitecture.txt
+*.pem
 *.log
 .DS_Store

@@ -11,6 +11,7 @@ import {
   UnauthorizedException,
   HttpException,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Response } from 'express';
@@ -92,13 +93,21 @@ interface StatsData {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly usersService: UsersService) {}
-
-  private statsCache = new Map<
-    string,
-    { data: StatsData; timestamp: number }
-  >();
+  private readonly logger = new Logger(AuthController.name);
+  private statsCache = new Map<string, { data: StatsData; timestamp: number }>();
   private CACHE_TTL = 2 * 60 * 1000;
+
+  constructor(private readonly usersService: UsersService) {
+    // Автоочищення кешу кожні 10 хвилин
+    setInterval(() => {
+      const now = Date.now();
+      for (const [key, value] of this.statsCache.entries()) {
+        if (now - value.timestamp > this.CACHE_TTL) {
+          this.statsCache.delete(key);
+        }
+      }
+    }, 10 * 60 * 1000);
+  }
 
   @Get('google')
   @UseGuards(AuthGuard('google'))
@@ -109,12 +118,10 @@ export class AuthController {
   async googleAuthRedirect(@Req() req: GoogleRequest, @Res() res: Response) {
     const { user } = req;
 
-    console.log('[Auth] googleAuthRedirect — passport user received:');
-    console.log('  email:', user?.email ?? 'MISSING');
-    console.log('  accessToken:', user?.accessToken ? 'YES' : 'NO');
-    console.log('  refreshToken:', user?.refreshToken ? 'YES' : 'NO');
+    this.logger.log(`googleAuthRedirect called for: ${user?.email ?? 'MISSING'}`);
 
-    await this.usersService.findOrCreateUser({
+    // Оновлюємо або створюємо користувача
+    const dbUser = await this.usersService.findOrCreateUser({
       email: user.email,
       firstName: user.firstName || '',
       lastName: user.lastName || '',
@@ -123,11 +130,37 @@ export class AuthController {
       refreshToken: user.refreshToken,
     });
 
+    // Генеруємо внутрішній токен сесії додатку (appToken)
+    let appToken = dbUser.appToken;
+    if (!appToken) {
+      appToken = await this.usersService.generateAppToken(dbUser.id);
+    }
+
     const userName = user.firstName || user.lastName || 'Друже';
     const baseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const frontendUrl = `${baseUrl}/dashboard?token=${user.accessToken}&name=${encodeURIComponent(userName)}`;
+    
+    // Передаємо на фронт лише appToken (внутрішній токен) замість Google Access Token!
+    const frontendUrl = `${baseUrl}/dashboard?token=${appToken}&name=${encodeURIComponent(userName)}`;
 
     return res.redirect(frontendUrl);
+  }
+
+  @Get('me')
+  async verifyMe(@Headers('authorization') authHeader: string) {
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token provided');
+
+    const user = await this.usersService.findByAppToken(appToken);
+    if (!user) throw new UnauthorizedException('Invalid app token');
+
+    return { 
+      success: true, 
+      user: {
+        name: user.name,
+        email: user.email,
+        picture: user.picture
+      } 
+    };
   }
 
   @Get('stats')
@@ -135,10 +168,13 @@ export class AuthController {
     @Headers('authorization') authHeader: string,
     @Query('force') force?: string,
   ) {
-    const token = authHeader?.split(' ')[1];
-    if (!token) throw new UnauthorizedException('No token provided');
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token provided');
 
-    const cached = this.statsCache.get(token);
+    const user = await this.usersService.findByAppToken(appToken);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    const cached = this.statsCache.get(user.id);
     if (
       cached &&
       Date.now() - cached.timestamp < this.CACHE_TTL &&
@@ -147,19 +183,30 @@ export class AuthController {
       return cached.data;
     }
 
-    const user = await this.usersService.findByAccessToken(token);
-    if (!user) throw new UnauthorizedException('User not found');
+    if (!user.accessToken) {
+      throw new UnauthorizedException('Google integration incomplete');
+    }
 
     const auth = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
     );
 
-    // Встановлюємо ЛИШЕ access_token.
-    // Ми навмисне не передаємо refresh_token, щоб Google API не оновлював токен
-    // мовчки "під капотом". Якщо токен прострочений, запит впаде з 401,
-    // фронтенд це перехопить і викличе наш /auth/refresh для синхронізованого оновлення.
-    auth.setCredentials({ access_token: token });
+    // Встановлюємо і access, і refresh токени. 
+    // Google Auth Library автоматично оновить access token при 401.
+    auth.setCredentials({ 
+      access_token: user.accessToken,
+      refresh_token: user.refreshToken || undefined
+    });
+
+    auth.on('tokens', (tokens) => {
+      if (tokens.access_token) {
+        this.logger.log(`Auto-refreshed access token for user ${user.id}`);
+        this.usersService.updateAccessToken(user.id, tokens.access_token).catch(e => {
+          this.logger.error(`Failed to save auto-refreshed token: ${e}`);
+        });
+      }
+    });
 
     try {
       const classroom = google.classroom({ version: 'v1', auth });
@@ -181,21 +228,20 @@ export class AuthController {
         async (course): Promise<InternalCourseStats | null> => {
           if (!course.id) return null;
           try {
-            const [workRes, subRes, teachersRes] = await Promise.all([
+            const [workRes, subRes] = await Promise.all([
               classroom.courses.courseWork.list({ courseId: course.id }),
               classroom.courses.courseWork.studentSubmissions.list({
                 courseId: course.id,
                 courseWorkId: '-',
                 userId: 'me',
-              }),
-              classroom.courses.teachers.list({ courseId: course.id }),
+              })
             ]);
 
             const assignments = workRes.data.courseWork || [];
             const submissions = subRes.data.studentSubmissions || [];
-            const teacherName =
-              teachersRes.data.teachers?.[0]?.profile?.name?.fullName ||
-              'Викладач';
+            
+            // Замість API-дзвінка до teachers.list, який уповільнює дашборд
+            const teacherName = 'Викладач'; 
 
             const upcomingTasks: TaskDetail[] = [];
             const hiddenTasks: TaskDetail[] = [];
@@ -476,10 +522,10 @@ export class AuthController {
         achievements,
       };
 
-      this.statsCache.set(token, { data: responseData, timestamp: Date.now() });
+      this.statsCache.set(user.id, { data: responseData, timestamp: Date.now() });
       return responseData;
     } catch (error: unknown) {
-      console.error('Classroom API Error:', error);
+      this.logger.error('Classroom API Error:', error);
       
       const errObj = error as any;
       const status = errObj?.status || errObj?.response?.status || errObj?.code;
@@ -495,48 +541,14 @@ export class AuthController {
     }
   }
 
-  @Get('refresh')
-  async refreshToken(@Headers('authorization') authHeader: string) {
-    const oldAccessToken = authHeader?.split(' ')[1];
-    if (!oldAccessToken) throw new UnauthorizedException();
-
-    const user = await this.usersService.findByAccessToken(oldAccessToken);
-    if (!user || !user.refreshToken)
-      throw new UnauthorizedException('No refresh token');
-
-    try {
-      const oauth2Client = new google.auth.OAuth2(
-        process.env.GOOGLE_CLIENT_ID,
-        process.env.GOOGLE_CLIENT_SECRET,
-      );
-      oauth2Client.setCredentials({ refresh_token: user.refreshToken });
-
-      const { credentials } = await oauth2Client.refreshAccessToken();
-      if (!credentials.access_token) throw new Error();
-
-      await this.usersService.updateAccessToken(
-        user.id,
-        credentials.access_token,
-      );
-      return { accessToken: credentials.access_token };
-    } catch {
-      // ESLint fixed: прибрали _error
-      throw new UnauthorizedException('Refresh failed');
-    }
-  }
-
   @Get('telegram-link')
   async getTelegramLink(@Headers('authorization') authHeader: string) {
-    const token = authHeader?.split(' ')[1];
-    console.log(
-      '[Telegram] Request for link with token:',
-      token?.substring(0, 10) + '...',
-    );
-
-    if (!token) return { link: null };
+    const appToken = authHeader?.split(' ')[1];
+    
+    if (!appToken) return { link: null };
 
     try {
-      const user = await this.usersService.findByAccessToken(token);
+      const user = await this.usersService.findByAppToken(appToken);
       if (!user) throw new UnauthorizedException('User not found');
 
       const connectCode = crypto.randomBytes(8).toString('hex');
@@ -550,9 +562,9 @@ export class AuthController {
 
   @Post('courses/:id/hide')
   async hideCourse(@Headers('authorization') authHeader: string, @Param('id') courseId: string) {
-    const token = authHeader?.split(' ')[1];
-    if (!token) throw new UnauthorizedException('No token');
-    const user = await this.usersService.findByAccessToken(token);
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
     await this.usersService.hideCourse(user.id, courseId);
@@ -561,9 +573,9 @@ export class AuthController {
 
   @Post('courses/:id/unhide')
   async unhideCourse(@Headers('authorization') authHeader: string, @Param('id') courseId: string) {
-    const token = authHeader?.split(' ')[1];
-    if (!token) throw new UnauthorizedException('No token');
-    const user = await this.usersService.findByAccessToken(token);
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
     await this.usersService.unhideCourse(user.id, courseId);
@@ -572,9 +584,9 @@ export class AuthController {
 
   @Post('tasks/:id/hide')
   async hideTask(@Headers('authorization') authHeader: string, @Param('id') taskId: string) {
-    const token = authHeader?.split(' ')[1];
-    if (!token) throw new UnauthorizedException('No token');
-    const user = await this.usersService.findByAccessToken(token);
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
     await this.usersService.hideTask(user.id, taskId);
@@ -583,9 +595,9 @@ export class AuthController {
 
   @Post('tasks/:id/unhide')
   async unhideTask(@Headers('authorization') authHeader: string, @Param('id') taskId: string) {
-    const token = authHeader?.split(' ')[1];
-    if (!token) throw new UnauthorizedException('No token');
-    const user = await this.usersService.findByAccessToken(token);
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
     await this.usersService.unhideTask(user.id, taskId);
