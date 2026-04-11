@@ -3,3 +3,6 @@ cmds = ["npm install --include=dev"]
 
 [phases.build]
 cmds = ["npm run build:all"]
+
+[start]
+cmd = "npm run start:prod -w apps/backend"
