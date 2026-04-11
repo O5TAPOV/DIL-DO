@@ -2,7 +2,7 @@
 cmds = ["npm install --include=dev"]
 
 [phases.build]
-cmds = ["npm run build"]
+cmds = ["npm install -g @nestjs/cli typescript", "nest build"]
 
 [start]
 cmd = "npm run start:prod"
