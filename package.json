@@ -5,6 +5,9 @@
     "apps/backend",
     "apps/frontend"
   ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "install:all": "npm install",
     "postinstall": "npx prisma generate --schema=apps/backend/prisma/schema.prisma",
