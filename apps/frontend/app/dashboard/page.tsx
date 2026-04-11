@@ -3,12 +3,12 @@ export const dynamic = 'force-dynamic';
 import { useState, useEffect, useCallback, Fragment, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  BookOpen, 
-  Zap, 
-  RotateCw, 
-  AlertCircle, 
-  Clock, 
+import {
+  BookOpen,
+  Zap,
+  RotateCw,
+  AlertCircle,
+  Clock,
   CheckCircle2,
   LayoutGrid,
   X,
@@ -21,10 +21,10 @@ import {
   Eye,
   LogOut,
   RefreshCw
-} from 'lucide-react'; 
+} from 'lucide-react';
 import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
-import { StatCard } from '@/components/dashboard/StatCard'; 
-import { fetchWithAuth } from '@/lib/api'; 
+import { StatCard } from '@/components/dashboard/StatCard';
+import { fetchWithAuth } from '@/lib/api';
 import { NearestDeadlineCard } from '@/components/dashboard/NearestDeadlineCard';
 import { RandomTaskSpinner } from '@/components/dashboard/RandomTaskSpinner';
 
@@ -88,24 +88,24 @@ interface Stats {
 }
 
 // --- Модальне вікно для повного списку завдань ---
-const CourseTasksModal = ({ 
-  course, 
+const CourseTasksModal = ({
+  course,
   onClose,
-  onHideTask 
-}: { 
-  course: Course; 
+  onHideTask
+}: {
+  course: Course;
   onClose: () => void;
   onHideTask: (taskId: string) => void;
 }) => (
   <AnimatePresence>
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
       className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4"
     >
-      <motion.div 
+      <motion.div
         initial={{ scale: 0.9, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -124,11 +124,11 @@ const CourseTasksModal = ({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar max-h-[60vh]">
           {course.upcomingTasks.map((task) => (
-            <div 
-              key={task.id} 
+            <div
+              key={task.id}
               className="flex items-center gap-4 p-4 bg-white/[0.02] rounded-2xl border border-white/5 hover:bg-white/[0.05] transition-all group/modal-item"
             >
-              <a 
+              <a
                 href={task.link}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -138,17 +138,17 @@ const CourseTasksModal = ({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-gray-100 truncate group-hover/modal-item:text-blue-400 transition-colors">{task.title}</p>
                   <p className={`text-[10px] font-black uppercase tracking-tight ${task.isOverdue ? 'text-red-400' : 'text-gray-400'}`}>
-                      {task.isOverdue 
-                        ? '⚠️ ПРОСТРОЧЕНО' 
-                        : task.dueDate 
-                          ? `📅 ДО ${task.dueDate}` 
-                          : '📑 БЕЗ ДЕДЛАЙНУ'} 
+                    {task.isOverdue
+                      ? '⚠️ ПРОСТРОЧЕНО'
+                      : task.dueDate
+                        ? `📅 ДО ${task.dueDate}`
+                        : '📑 БЕЗ ДЕДЛАЙНУ'}
                   </p>
                 </div>
                 <ExternalLink className="w-4 h-4 text-white/20 group-hover/modal-item:text-white/60 transition-colors" />
               </a>
-              
-              <button 
+
+              <button
                 onClick={() => onHideTask(task.id)}
                 className="p-3 bg-red-500/10 hover:bg-red-500/20 rounded-xl border border-red-500/10 transition-all opacity-0 group-hover/modal-item:opacity-100"
                 title="Приховати (неможливо здати)"
@@ -209,7 +209,7 @@ function DashboardContent() {
   const fetchStats = useCallback(async (force = false) => {
     if (!token) return;
     if (force) setIsRefreshing(true);
-    
+
     try {
       const endpoint = `/auth/stats${force ? '?force=true' : ''}`;
       // ВИКОРИСТОВУЄМО РОЗУМНИЙ ФЕТЧ
@@ -217,7 +217,7 @@ function DashboardContent() {
 
       if (!response) {
         // Якщо повернувся null, значить fetchWithAuth вже викинув юзера на логін
-        return; 
+        return;
       }
 
       if (!response.ok) {
@@ -238,30 +238,30 @@ function DashboardContent() {
   const handleConnectTelegram = async () => {
     if (!token || isTelegramLoading) return;
     setIsTelegramLoading(true);
-    
+
     try {
       const response = await fetchWithAuth('/auth/telegram-link');
-      
+
       // Якщо бекенд повернув помилку (юзер не знайдений)
       if (!response || !response.ok) {
         console.error('Помилка авторизації або юзер не знайдений');
         // Якщо 401 — fetchWithAuth має сам редиректнути, 
         // але про всяк випадок додамо ручний вихід, якщо токен "лівий"
-        handleLogout(); 
+        handleLogout();
         return;
       }
-      
+
       const data = await response.json();
-      
+
       if (data.link) {
         window.open(data.link, '_blank', 'noopener,noreferrer');
       } else {
         console.warn('Лінк не прийшов:', data);
       }
-    } catch (err) { 
+    } catch (err) {
       console.error('Помилка запиту:', err);
-    } finally { 
-      setIsTelegramLoading(false); 
+    } finally {
+      setIsTelegramLoading(false);
     }
   };
 
@@ -269,7 +269,7 @@ function DashboardContent() {
     if (!stats) return;
     const courseToHide = stats.detailedCourses.find(c => c.id === id);
     if (!courseToHide) return;
-    
+
     // Оптимістичне оновлення UI
     setStats({
       ...stats,
@@ -280,7 +280,7 @@ function DashboardContent() {
     try {
       await fetchWithAuth(`/auth/courses/${id}/hide`, { method: 'POST' });
     } catch {
-       fetchStats(true);
+      fetchStats(true);
     }
   };
 
@@ -297,13 +297,13 @@ function DashboardContent() {
       await fetchWithAuth(`/auth/courses/${id}/unhide`, { method: 'POST' });
       fetchStats(true); // Робимо рефреш, оскільки тепер треба витягнути таски з гугла
     } catch {
-       fetchStats(true);
+      fetchStats(true);
     }
   };
 
   const handleHideTask = async (taskId: string) => {
     if (!stats) return;
-    
+
     // Оптимістичне оновлення UI (важко розрахувати статистику на льоту, тому робимо рефреш після успіху)
     try {
       await fetchWithAuth(`/auth/tasks/${taskId}/hide`, { method: 'POST' });
@@ -324,8 +324,8 @@ function DashboardContent() {
     }
   };
 
-  useEffect(() => { 
-    if (token) fetchStats(); 
+  useEffect(() => {
+    if (token) fetchStats();
   }, [token, fetchStats]);
 
   const sortedCourses = useMemo(() => {
@@ -358,10 +358,10 @@ function DashboardContent() {
             Система управління навчанням DIL-DO
           </p>
         </div>
-        
+
         <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-          <button 
-            onClick={handleConnectTelegram} 
+          <button
+            onClick={handleConnectTelegram}
             disabled={isTelegramLoading}
             className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-4 h-14 md:h-16 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
           >
@@ -371,15 +371,15 @@ function DashboardContent() {
             </span>
           </button>
 
-          <button 
-            onClick={() => fetchStats(true)} 
+          <button
+            onClick={() => fetchStats(true)}
             disabled={loading || isRefreshing}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
           >
             <RefreshCw className={`w-6 h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
-          
-          <button 
+
+          <button
             onClick={handleLogout}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] border border-red-500/20 transition-all active:scale-95"
           >
@@ -396,18 +396,18 @@ function DashboardContent() {
             <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* Кількість курсів */}
               <StatCard title="Курси" value={stats?.courses} icon={BookOpen} color="bg-blue-600" />
-              
+
               {/* НАША НОВА РОЗУМНА КАРТКА (Замість звичайної StatCard для дедлайнів) */}
               <NearestDeadlineCard courses={stats?.detailedCourses || []} />
-              
+
               {/* Успішність */}
-              <StatCard 
-                title="Успішність" 
-                value={stats ? `${stats.efficiency}%` : '0%'} 
-                icon={Zap} 
-                color="bg-amber-500" 
-                showProgress 
-                progress={stats?.efficiency} 
+              <StatCard
+                title="Успішність"
+                value={stats ? `${stats.efficiency}%` : '0%'}
+                icon={Zap}
+                color="bg-amber-500"
+                showProgress
+                progress={stats?.efficiency}
               />
             </section>
 
@@ -435,8 +435,8 @@ function DashboardContent() {
               <AnimatePresence mode="popLayout">
                 {sortedCourses.map((course) => (
                   <ErrorBoundary key={course.id}>
-                    <CourseCard 
-                      course={course} 
+                    <CourseCard
+                      course={course}
                       onHide={handleHideCourse}
                       onHideTask={handleHideTask}
                       onUnhideTask={handleUnhideTask}
@@ -448,24 +448,24 @@ function DashboardContent() {
           </section>
 
           {stats?.hiddenCourses && stats.hiddenCourses.length > 0 && (
-            <motion.section 
-               initial={{ opacity: 0 }}
-               animate={{ opacity: 1 }}
-               className="mt-16 pt-8 border-t border-white/10"
+            <motion.section
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="mt-16 pt-8 border-t border-white/10"
             >
-               <div className="flex items-center gap-3 mb-6">
-                  <h2 className="text-xl font-bold text-gray-500">Архів курсів ({stats.hiddenCourses.length})</h2>
-               </div>
-               <div className="flex flex-wrap gap-3">
-                  {stats.hiddenCourses.map(c => (
-                    <motion.div layout key={c.id} className="flex items-center gap-3 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm font-semibold text-gray-400 group/archived">
-                       <span className="truncate max-w-[200px]">{c.name}</span>
-                       <button onClick={() => handleUnhideCourse(c.id)} className="p-1.5 hover:bg-white/10 rounded-md transition-colors" title="Повернути з архіву">
-                          <Eye className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
-                       </button>
-                    </motion.div>
-                  ))}
-               </div>
+              <div className="flex items-center gap-3 mb-6">
+                <h2 className="text-xl font-bold text-gray-500">Архів курсів ({stats.hiddenCourses.length})</h2>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {stats.hiddenCourses.map(c => (
+                  <motion.div layout key={c.id} className="flex items-center gap-3 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm font-semibold text-gray-400 group/archived">
+                    <span className="truncate max-w-[200px]">{c.name}</span>
+                    <button onClick={() => handleUnhideCourse(c.id)} className="p-1.5 hover:bg-white/10 rounded-md transition-colors" title="Повернути з архіву">
+                      <Eye className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
+                    </button>
+                  </motion.div>
+                ))}
+              </div>
             </motion.section>
           )}
 
@@ -478,7 +478,7 @@ function DashboardContent() {
 }
 
 // --- ГОЛОВНИЙ ЕКСПОРТ (Обгортка) ---
-export default function DashboardPage() { 
+export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#050505] text-white selection:bg-blue-500/30">
       <Suspense fallback={
