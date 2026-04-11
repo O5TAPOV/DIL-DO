@@ -14,7 +14,7 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "npx prisma generate && npx prisma migrate deploy && node dist/main",
+    "start:prod": "npx prisma generate && npx prisma migrate deploy && (node dist/main.js || node apps/backend/dist/main.js || node /app/apps/backend/dist/main.js || node /app/dist/main.js)",
     "db:sync": "ts-node src/scripts/sync-db.ts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",

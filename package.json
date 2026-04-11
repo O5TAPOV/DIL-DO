@@ -14,6 +14,7 @@
     "build:all": "npm run build -w apps/backend && npm run build -w apps/frontend",
     "dev": "npx concurrently \"npm run start:dev -w apps/backend\" \"npm run dev -w apps/frontend\"",
     "start": "npx concurrently \"npm run start:prod -w apps/backend\" \"npm run start -w apps/frontend\"",
+    "start:railway": "npm run start:prod -w apps/backend || node apps/backend/dist/main.js || node /app/apps/backend/dist/main.js",
     "deploy": "git checkout main && git merge dev && git push origin main && git checkout dev"
   },
   "devDependencies": {
