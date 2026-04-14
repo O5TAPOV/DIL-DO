@@ -99,8 +99,7 @@ export class CanvasProvider implements IEducationProvider {
         .map((s) => String(s.assignment_id));
 
       // Fetch specifically quiz submissions to avoid duplicates or missing completions
-      const quizSubmissionsRes = await axios.get<any>(
-
+      const quizSubmissionsRes = await axios.get<{ submissions: any[] }>(
         `${baseUrl}/api/v1/courses/${courseId}/quizzes/-/submissions?student_ids[]=self`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -108,6 +107,7 @@ export class CanvasProvider implements IEducationProvider {
       );
 
       const quizSubmissions = quizSubmissionsRes.data?.submissions || [];
+
       quizSubmissions.forEach((s: any) => {
         // Квіз вважається зданим, якщо він має оцінку (score !== null) або статус graded/complete
         if (

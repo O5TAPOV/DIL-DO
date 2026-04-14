@@ -1,17 +1,21 @@
 'use client';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, AlertCircle, Clock, ExternalLink, EyeOff, User } from 'lucide-react';
+import { X, AlertCircle, Clock, ExternalLink, EyeOff, User, RotateCw } from 'lucide-react';
+
 import type { Course } from '@/app/dashboard/page';
 
 export const TaskListModal = ({ 
   course, 
   onClose,
-  onHideTask 
+  onHideTask,
+  loadingIds
 }: { 
   course: Course; 
   onClose: () => void; // course.provider | 'GOOGLE'
   onHideTask: (taskId: string, provider: string) => void;
+  loadingIds?: Set<string>;
 }) => {
+
 
   const tasks = course.upcomingTasks;
 
@@ -90,11 +94,17 @@ export const TaskListModal = ({
     
                       <button 
                         onClick={() => onHideTask(task.id, course.provider || 'GOOGLE')}
-                        className="p-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded-xl border border-red-500/10 transition-all opacity-0 group-hover/item:opacity-100"
+                        disabled={loadingIds?.has(task.id)}
+                        className="p-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded-xl border border-red-500/10 transition-all opacity-0 group-hover/item:opacity-100 disabled:opacity-50"
                         title="Приховати (неможливо здати)"
                       >
-                        <EyeOff className="w-4 h-4" />
+                        {loadingIds?.has(task.id) ? (
+                          <RotateCw className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <EyeOff className="w-4 h-4" />
+                        )}
                       </button>
+
 
                     </motion.div>
                   ))

@@ -193,10 +193,12 @@ function DashboardContent() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadingTaskIds, setLoadingTaskIds] = useState<Set<string>>(new Set());
   const [isTelegramLoading, setIsTelegramLoading] = useState(false);
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('priority');
   const [searchQuery, setSearchQuery] = useState('');
+
 
   useEffect(() => {
     const urlToken = searchParams.get('token');
@@ -306,6 +308,7 @@ function DashboardContent() {
     if (!courseToHide) return;
 
     // Оптимістичне оновлення UI
+    const oldStats = { ...stats };
     setStats({
       ...stats,
       detailedCourses: stats.detailedCourses.filter(c => c.id !== id),
@@ -313,13 +316,21 @@ function DashboardContent() {
     });
 
     try {
+      setLoadingTaskIds(prev => new Set(prev).add(`course-${id}`));
       await fetchWithAuth(`/auth/courses/${id}/hide`, { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider })
       });
     } catch {
+      setStats(oldStats);
       fetchStats(true);
+    } finally {
+      setLoadingTaskIds(prev => {
+        const next = new Set(prev);
+        next.delete(`course-${id}`);
+        return next;
+      });
     }
   };
 
@@ -327,12 +338,14 @@ function DashboardContent() {
     if (!stats) return;
 
     // В UI показуємо, що переміщуємо, і запускаємо фетч
+    const oldStats = { ...stats };
     setStats({
       ...stats,
       hiddenCourses: (stats.hiddenCourses || []).filter(c => c.id !== id)
     });
 
     try {
+      setLoadingTaskIds(prev => new Set(prev).add(`course-${id}`));
       await fetchWithAuth(`/auth/courses/${id}/unhide`, { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -340,29 +353,79 @@ function DashboardContent() {
       });
       fetchStats(true);
     } catch {
+      setStats(oldStats);
       fetchStats(true);
+    } finally {
+      setLoadingTaskIds(prev => {
+        const next = new Set(prev);
+        next.delete(`course-${id}`);
+        return next;
+      });
     }
   };
+
 
   const handleHideTask = async (taskId: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
+    // --- Оптимістичне оновлення ---
+    const newCourses = stats.detailedCourses.map(course => {
+      const task = course.upcomingTasks.find(t => t.id === taskId);
+      if (task && (course.provider === provider || (!course.provider && provider === 'GOOGLE'))) {
+        return {
+          ...course,
+          upcomingTasks: course.upcomingTasks.filter(t => t.id !== taskId),
+          hiddenTasks: [...(course.hiddenTasks || []), task]
+        };
+      }
+      return course;
+    });
+
+    const oldStats = { ...stats };
+    setStats({ ...stats, detailedCourses: newCourses });
+
     try {
+      setLoadingTaskIds(prev => new Set(prev).add(taskId));
       await fetchWithAuth(`/auth/tasks/${taskId}/hide`, { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider })
       });
+      // Після успіху все одно робимо рефреш для синхронізації прогресу/статистики
       fetchStats(true);
     } catch {
+      setStats(oldStats);
       fetchStats();
+    } finally {
+      setLoadingTaskIds(prev => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
     }
   };
 
   const handleUnhideTask = async (taskId: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
+    // --- Оптимістичне оновлення ---
+    const newCourses = stats.detailedCourses.map(course => {
+      const task = course.hiddenTasks?.find(t => t.id === taskId);
+      if (task && (course.provider === provider || (!course.provider && provider === 'GOOGLE'))) {
+        return {
+          ...course,
+          hiddenTasks: course.hiddenTasks.filter(t => t.id !== taskId),
+          upcomingTasks: [...(course.upcomingTasks || []), task]
+        };
+      }
+      return course;
+    });
+
+    const oldStats = { ...stats };
+    setStats({ ...stats, detailedCourses: newCourses });
+
     try {
+      setLoadingTaskIds(prev => new Set(prev).add(taskId));
       await fetchWithAuth(`/auth/tasks/${taskId}/unhide`, { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -370,9 +433,18 @@ function DashboardContent() {
       });
       fetchStats(true);
     } catch {
+      setStats(oldStats);
       fetchStats();
+    } finally {
+      setLoadingTaskIds(prev => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
     }
   };
+
+
 
 
 
@@ -581,8 +653,9 @@ function DashboardContent() {
                     <CourseCard
                       course={course}
                       onHide={(id) => handleHideCourse(id, course.provider)}
-                      onHideTask={(taskId) => handleHideTask(taskId, course.provider)}
-                      onUnhideTask={(taskId) => handleUnhideTask(taskId, course.provider)}
+                      onHideTask={handleHideTask}
+                      onUnhideTask={handleUnhideTask}
+                      loadingIds={loadingTaskIds}
                     />
                   </ErrorBoundary>
                 ))}
@@ -603,14 +676,24 @@ function DashboardContent() {
                 {stats.hiddenCourses.map(c => (
                   <motion.div layout key={c.id} className="flex items-center gap-3 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm font-semibold text-gray-400 group/archived">
                     <span className="truncate max-w-[200px]">{c.name}</span>
-                    <button onClick={() => handleUnhideCourse(c.id, c.provider)} className="p-1.5 hover:bg-white/10 rounded-md transition-colors" title="Повернути з архіву">
-                      <RotateCw className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
+                    <button 
+                      onClick={() => handleUnhideCourse(c.id, c.provider)} 
+                      disabled={loadingTaskIds.has(`course-${c.id}`)}
+                      className="p-1.5 hover:bg-white/10 rounded-md transition-colors disabled:opacity-50" 
+                      title="Повернути з архіву"
+                    >
+                      {loadingTaskIds.has(`course-${c.id}`) ? (
+                        <RotateCw className="w-4 h-4 text-white/30 animate-spin" />
+                      ) : (
+                        <RotateCw className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
+                      )}
                     </button>
                   </motion.div>
                 ))}
               </div>
             </motion.section>
           )}
+
 
           {/* ЗАЛ СЛАВИ (ГІК-АЧІВКИ) */}
           {stats && <ErrorBoundary><AchievementsGallery achievements={stats.achievements} /></ErrorBoundary>}
