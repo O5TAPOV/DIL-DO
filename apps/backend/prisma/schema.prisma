@@ -13,24 +13,45 @@ model User {
   email               String           @unique
   refreshToken        String?
   lastTaskClosedAt    DateTime?
-  morningDigestTime   String           @default("08:00")
   name                String?
   role                String           @default("user")
   silentModeEnd       String           @default("08:00")
   silentModeStart     String           @default("23:00")
   telegramConnectCode String?          @unique
   telegramId          BigInt?          @unique
-  appToken            String?          @unique
-  accessToken         String?
-  firstName           String?
   lastName            String?
   picture             String?
+  morningDigestTime   String           @default("08:00")
   lastFeedbackAt      DateTime?
+  accessToken         String?
+  firstName           String?
   wantsUpdateDigest   Boolean          @default(true)
+  appToken            String?          @unique
+  unlockedAchievementIds String[]      @default([])
+  accounts            Account[]
+
   customDeadlines     CustomDeadline[]
-  ignoredTasks        IgnoredTask[]
-  ignoredCourses      IgnoredCourse[]
   feedbacks           Feedback[]
+  ignoredCourses      IgnoredCourse[]
+  ignoredTasks        IgnoredTask[]
+  submissions         Submission[]
+}
+
+
+model Account {
+  id           String    @id @default(uuid())
+  userId       String
+  provider     String
+  providerId   String
+  instanceUrl  String?
+  accessToken  String?
+  refreshToken String?
+  login        String?
+  password     String?
+  expiresAt    DateTime?
+  user         User      @relation(fields: [userId], references: [id])
+
+  @@unique([userId, provider, providerId])
 }
 
 model Feedback {
@@ -44,7 +65,7 @@ model Feedback {
 model Broadcast {
   id        String    @id @default(uuid())
   content   String
-  status    String    @default("DRAFT") // DRAFT, SENT, CANCELED
+  status    String    @default("DRAFT")
   createdAt DateTime  @default(now())
   remindAt  DateTime?
 }
@@ -55,9 +76,10 @@ model CustomDeadline {
   courseId   String
   taskId     String
   customDate DateTime
+  provider   String   @default("GOOGLE")
   user       User     @relation(fields: [userId], references: [id])
 
-  @@unique([userId, courseId, taskId])
+  @@unique([userId, courseId, taskId, provider])
 }
 
 model Sticker {
@@ -68,20 +90,34 @@ model Sticker {
 }
 
 model IgnoredTask {
-  id     String @id @default(uuid())
-  taskId String
-  userId String // Має бути String, бо User.id — String
-  user   User   @relation(fields: [userId], references: [id])
+  id       String @id @default(uuid())
+  taskId   String
+  userId   String
+  provider String @default("GOOGLE")
+  user     User   @relation(fields: [userId], references: [id])
 
-  @@unique([taskId, userId])
+  @@unique([taskId, userId, provider])
 }
 
 model IgnoredCourse {
   id       String @id @default(uuid())
   courseId String
   userId   String
+  provider String @default("GOOGLE")
   user     User   @relation(fields: [userId], references: [id])
 
-  @@unique([courseId, userId])
+  @@unique([courseId, userId, provider])
+}
+
+model Submission {
+  id          String   @id @default(uuid())
+  userId      String
+  taskId      String
+  provider    String
+  submittedAt DateTime @default(now())
+  dueDate     DateTime?
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, taskId, provider])
 }
 

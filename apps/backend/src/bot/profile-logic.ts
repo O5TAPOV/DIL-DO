@@ -16,7 +16,9 @@ export const showProfile = async (ctx: Context) => {
   const time = user.morningDigestTime || '08:00';
   const ignoredCount = user._count?.ignoredTasks || 0;
   const updatesStatus = user.wantsUpdateDigest ? '🔔 Ввімкнено' : '🔕 Вимкнено';
-  const toggleAction = user.wantsUpdateDigest ? 'disable_updates' : 'enable_updates';
+  const toggleAction = user.wantsUpdateDigest
+    ? 'disable_updates'
+    : 'enable_updates';
 
   const message = `👤 **Мій профіль**\n\n⏰ Час дайджесту: **${time}**\n🥷 Приховано: **${ignoredCount}**\n\n📢 Новини: **${updatesStatus}**\n\nНалаштуй час:`;
 
@@ -37,7 +39,12 @@ export const showProfile = async (ctx: Context) => {
       Markup.button.callback('➖ 5хв', 'time_shift:-5'),
       Markup.button.callback('➕ 5хв', 'time_shift:5'),
     ],
-    [Markup.button.callback(user.wantsUpdateDigest ? '🔕 Вимкнути новини' : '🔔 Отримувати новини', toggleAction)],
+    [
+      Markup.button.callback(
+        user.wantsUpdateDigest ? '🔕 Вимкнути новини' : '🔔 Отримувати новини',
+        toggleAction,
+      ),
+    ],
     [Markup.button.callback('🏠 Головне меню', 'refresh_tasks')],
   ];
 

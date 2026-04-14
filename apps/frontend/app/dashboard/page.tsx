@@ -20,7 +20,9 @@ import {
   EyeOff,
   Eye,
   LogOut,
-  RefreshCw
+  RefreshCw,
+  Plus,
+  Unlink
 } from 'lucide-react';
 import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -35,6 +37,7 @@ import { AchievementsGallery } from '@/components/dashboard/AchievementsGallery'
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CourseCard } from '@/components/dashboard/CourseCard';
 import { CustomSelect } from '@/components/dashboard/SortSelect';
+import { ConnectProviderModal } from '@/components/dashboard/ConnectProviderModal';
 
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
@@ -85,7 +88,14 @@ interface Stats {
   };
   activityHistory: { date: string; count: number }[];
   achievements: Achievement[];
+  connectedAccounts?: {
+    provider: string;
+    providerId: string;
+    daysLeft: number | null;
+    isExpired: boolean;
+  }[];
 }
+
 
 // --- Модальне вікно для повного списку завдань ---
 const CourseTasksModal = ({
@@ -176,6 +186,7 @@ function DashboardContent() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTelegramLoading, setIsTelegramLoading] = useState(false);
+  const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('priority');
 
   useEffect(() => {
@@ -234,6 +245,21 @@ function DashboardContent() {
       setIsRefreshing(false);
     }
   }, [token]);
+
+  const handleDisconnect = async (provider: string, providerId: string) => {
+    if (!confirm(`Ви впевнені, що хочете відключити ${provider}? Усі дані про завдання будуть приховані.`)) return;
+    
+    try {
+      await fetchWithAuth('/auth/disconnect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, providerId })
+      });
+      fetchStats(true);
+    } catch (err) {
+      alert('Не вдалося відключити акаунт');
+    }
+  };
 
   const handleConnectTelegram = async () => {
     if (!token || isTelegramLoading) return;
@@ -348,7 +374,8 @@ function DashboardContent() {
   }, [stats?.detailedCourses, sortBy]);
 
   return (
-    <div className="max-w-7xl mx-auto p-6 md:p-12">
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 md:p-12">
+
       <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-6">
         <div>
           <h1 className="text-3xl md:text-5xl font-black tracking-tighter bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">
@@ -363,30 +390,107 @@ function DashboardContent() {
           <button
             onClick={handleConnectTelegram}
             disabled={isTelegramLoading}
-            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-4 h-14 md:h-16 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
+            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-3 sm:px-4 h-14 md:h-16 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
           >
-            <Send className={`w-5 h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : ''}`} />
-            <span className="text-sm md:text-base font-bold text-[#0088cc]">
-              {isTelegramLoading ? '...' : 'Telegram Bot'}
+            <Send className={`w-4 h-4 sm:w-5 sm:h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : ''}`} />
+            <span className="hidden sm:inline text-sm md:text-base font-bold text-[#0088cc]">
+              {isTelegramLoading ? '...' : 'Bot'}
             </span>
           </button>
 
+
+
           <button
-            onClick={() => fetchStats(true)}
+            onClick={() => setIsConnectOpen(true)}
+            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-3 sm:px-4 h-14 md:h-16 bg-blue-500/10 hover:bg-blue-500/20 rounded-[20px] border border-blue-500/20 transition-all active:scale-95"
+          >
+            <Plus className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
+            <span className="hidden sm:inline text-sm md:text-base font-bold text-blue-400">
+               Підключити систему
+            </span>
+          </button>
+
+
+
+
+
+          <button
+            onClick={fetchStats.bind(null, true)}
             disabled={loading || isRefreshing}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
           >
-            <RefreshCw className={`w-6 h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+            <RefreshCw className={`w-5 h-5 sm:w-6 sm:h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
 
           <button
             onClick={handleLogout}
             className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] border border-red-500/20 transition-all active:scale-95"
           >
-            <LogOut className="w-6 h-6 text-red-500" />
+            <LogOut className="w-5 h-5 sm:w-6 sm:h-6 text-red-500" />
           </button>
+
         </div>
       </header>
+
+      {/* Account Status / Token Health Section */}
+      {stats?.connectedAccounts && stats.connectedAccounts.length > 0 && (
+         <motion.section 
+           initial={{ opacity: 0, y: -10 }}
+           animate={{ opacity: 1, y: 0 }}
+           className="mb-12 flex flex-wrap gap-4"
+         >
+            {(stats.connectedAccounts || []).map((acc, idx: number) => {
+
+
+               const isCanvas = acc.provider === 'CANVAS';
+               const days = acc.daysLeft;
+               
+               // Color logic: White -> Orange -> Red
+               let textColor = 'text-gray-400';
+               let glowClass = '';
+
+               if (days !== null) {
+                  if (days < 7) {
+                    textColor = 'text-red-500';
+                    glowClass = 'shadow-[0_0_15px_rgba(239,68,68,0.3)] animate-pulse';
+                  } else if (days < 30) {
+                    textColor = 'text-orange-400';
+                  } else {
+                    textColor = 'text-blue-400';
+                  }
+               }
+
+               return (
+                 <div 
+                   key={idx}
+                   className={`px-4 py-2 bg-white/[0.03] border border-white/10 rounded-2xl flex items-center justify-between gap-6 transition-all group/acc-item ${glowClass}`}
+                 >
+                    <div className="flex items-center gap-3">
+                         <div className={`w-2 h-2 rounded-full ${acc.isExpired ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]'}`} />
+                         <div className="flex flex-col">
+                        <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 leading-none mb-1">
+                            {acc.provider === 'GOOGLE' ? 'Classroom' : acc.provider}
+                        </span>
+                        <span className={`text-[11px] font-bold ${textColor}`}>
+                            {acc.isExpired ? 'Токен недійсний' : (
+                                days !== null ? `${days} днів до оновлення` : 'Активно'
+                            )}
+                        </span>
+                        </div>
+                    </div>
+
+                    <button
+                      onClick={() => handleDisconnect(acc.provider, acc.providerId)}
+                      className="opacity-0 group-hover/acc-item:opacity-100 p-1.5 hover:bg-red-500/10 rounded-lg transition-all text-red-500/40 hover:text-red-500"
+                      title="Відключити систему"
+                    >
+                       <Unlink className="w-3.5 h-3.5" />
+                    </button>
+                 </div>
+               );
+            })}
+         </motion.section>
+      )}
 
       {loading ? <StatsSkeleton /> : (
         <div className="space-y-16">
@@ -473,6 +577,12 @@ function DashboardContent() {
           {stats && <ErrorBoundary><AchievementsGallery achievements={stats.achievements} /></ErrorBoundary>}
         </div>
       )}
+      
+      <ConnectProviderModal 
+        isOpen={isConnectOpen} 
+        onClose={() => setIsConnectOpen(false)}
+        onSuccess={() => fetchStats(true)}
+      />
     </div>
   );
 }

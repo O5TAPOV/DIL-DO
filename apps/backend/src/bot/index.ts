@@ -1,14 +1,16 @@
-import { Telegraf, Context, session } from 'telegraf';
+import { Telegraf, Context, session, Scenes } from 'telegraf';
+import { INestApplication } from '@nestjs/common';
 import { setBot } from './bot-instance';
-import { registerHandlers, mainKeyboard } from './command'; // Імпортуємо клавіатуру
+import { registerHandlers, mainKeyboard } from './command';
 import * as dotenv from 'dotenv';
 import { prisma } from '../prisma/prisma.client';
+import { canvasConnectScene } from './scenes/canvas-connect.scene';
 
 dotenv.config();
 
 let bot: Telegraf<Context>;
 
-export const launchBot = () => {
+export const launchBot = (app: INestApplication) => {
   const token = process.env.BOT_TOKEN;
   if (!token) {
     console.error('❌ BOT_TOKEN не знайдено в змінних оточення!');
@@ -20,6 +22,10 @@ export const launchBot = () => {
 
   // Додаємо підтримку сесій (in-memory)
   bot.use(session());
+
+  // Налаштування Stage (для сцен)
+  const stage = new Scenes.Stage<Scenes.SceneContext>([canvasConnectScene]);
+  bot.use(stage.middleware() as any);
 
   // Мідлвар для логування (корисно для відладки в Railway)
   bot.use(async (ctx, next) => {
@@ -50,8 +56,16 @@ export const launchBot = () => {
     console.log(`✅ Оброблено за ${Date.now() - start}ms`);
   });
 
+  // Отримуємо сервіси з контейнера NestJS
+  const {
+    NotificationsService,
+  } = require('./notifications/notifications.service');
+  const notificationsService = app.get(NotificationsService);
+  const { BroadcastService } = require('./broadcast.service');
+  const broadcastService = new BroadcastService(); // Можна теж через app.get, якщо він зареєстрований
+
   // Реєструємо всі обробники з command.ts
-  registerHandlers(bot);
+  registerHandlers(bot, notificationsService, broadcastService);
 
   // Реєструємо обробники для стікерів
   const { registerStickerHandlers } = require('./sticker-logic');
@@ -97,20 +111,20 @@ export const launchBot = () => {
     // Якщо коду немає — просто вітаємо
     await ctx.reply(
       '🎓 **Привіт! Я — твій DIL-DO помічник!**\n\n' +
-      'Моя головна задача — нагадувати тобі про всі дедлайни в Classroom та контролювати успішність, щоб ти міг спокійно спати!\n\n' +
-      '🔹 Використовуй меню нижче для управління своїм профілем та оновлення статусів.\n' +
-      '🔹 Якщо ти тут вперше — зайди на сайт DIL-DO і підключи бота через свій дашборд!',
+        'Моя головна задача — нагадувати тобі про всі дедлайни в Classroom та контролювати успішність, щоб ти міг спокійно спати!\n\n' +
+        '🔹 Використовуй меню нижче для управління своїм профілем та оновлення статусів.\n' +
+        '🔹 Якщо ти тут вперше — зайди на сайт DIL-DO і підключи бота через свій дашборд!',
       {
         parse_mode: 'Markdown',
-        ...mainKeyboard()
-      }
+        ...mainKeyboard(),
+      },
     );
   });
 
   // Якщо юзер пише щось, що ми не обробили в registerHandlers — нагадуємо про кнопки
   bot.on('text', async (ctx) => {
     const session = (ctx as any).session || {};
-    
+
     if (session.waitingForFeedback) {
       const telegramId = ctx.from.id.toString();
       const text = ctx.message.text;
@@ -132,14 +146,18 @@ export const launchBot = () => {
           // Пересилаємо адміну/в чат
           const feedbackChatId = process.env.FEEDBACK_CHAT_ID;
           if (feedbackChatId) {
-            const info = `💡 **Нова пропозиція!**\n\n` +
-                         `👤 Від: ${user.name || 'Анонім'} (@${ctx.from.username || '-'}) \n` +
-                         `📝 Текст: ${text}`;
+            const info =
+              `💡 **Нова пропозиція!**\n\n` +
+              `👤 Від: ${user.name || 'Анонім'} (@${ctx.from.username || '-'}) \n` +
+              `📝 Текст: ${text}`;
             await ctx.telegram.sendMessage(feedbackChatId, info);
           }
 
           session.waitingForFeedback = false;
-          return await ctx.reply('✅ Дякуємо! Ваша ідея передана розробнику. Ми обовʼязково її розглянемо!', mainKeyboard());
+          return await ctx.reply(
+            '✅ Дякуємо! Ваша ідея передана розробнику. Ми обовʼязково її розглянемо!',
+            mainKeyboard(),
+          );
         }
       } catch (error) {
         console.error('Помилка фідбеку:', error);

@@ -21,20 +21,18 @@ export class UsersService {
 
     this.logger.log(`findOrCreateUser called for: ${userData.email}`);
 
-    const updatePayload: Record<string, unknown> = {
-      accessToken: userData.accessToken,
-      firstName: userData.firstName,
-      lastName: userData.lastName,
-      name: fullName,
-      picture: userData.picture,
-    };
-    if (userData.refreshToken) {
-      updatePayload.refreshToken = userData.refreshToken;
-    }
-
-    const result = await this.prisma.user.upsert({
+    // Update user basic info
+    const user = await this.prisma.user.upsert({
       where: { email: userData.email },
-      update: updatePayload,
+      update: {
+        firstName: userData.firstName,
+        lastName: userData.lastName,
+        name: fullName,
+        picture: userData.picture,
+        // We still update these for backward compatibility during migration
+        accessToken: userData.accessToken,
+        refreshToken: userData.refreshToken || undefined,
+      },
       create: {
         email: userData.email,
         firstName: userData.firstName,
@@ -46,12 +44,34 @@ export class UsersService {
       },
     });
 
-    this.logger.log(`upsert complete — DB refreshToken present: ${result.refreshToken ? 'YES' : 'NO'}`);
-    return result;
+    // Create or update GOOGLE account
+    await this.prisma.account.upsert({
+      where: {
+        userId_provider_providerId: {
+          userId: user.id,
+          provider: 'GOOGLE',
+          providerId: userData.email, // Using email as providerId for Google if sub is missing
+        },
+      },
+      update: {
+        accessToken: userData.accessToken,
+        refreshToken: userData.refreshToken || undefined,
+      },
+      create: {
+        userId: user.id,
+        provider: 'GOOGLE',
+        providerId: userData.email,
+        accessToken: userData.accessToken,
+        refreshToken: userData.refreshToken,
+      },
+    });
+
+    return user;
   }
 
   async findByAppToken(appToken: string): Promise<User | null> {
-    if (!appToken || appToken === 'undefined' || appToken === 'null') return null;
+    if (!appToken || appToken === 'undefined' || appToken === 'null')
+      return null;
     return await this.prisma.user.findFirst({ where: { appToken } });
   }
 
@@ -66,7 +86,9 @@ export class UsersService {
 
   async findByAccessToken(accessToken: string): Promise<User | null> {
     if (!accessToken || accessToken === 'undefined' || accessToken === 'null') {
-      this.logger.warn('findByAccessToken: received empty or invalid token string');
+      this.logger.warn(
+        'findByAccessToken: received empty or invalid token string',
+      );
       return null;
     }
 
@@ -76,14 +98,16 @@ export class UsersService {
 
     if (user) return user;
 
-    this.logger.log(`Token not found in DB, validating with Google... (Token start: ${accessToken.substring(0, 10)}...)`);
+    this.logger.log(
+      `Token not found in DB, validating with Google... (Token start: ${accessToken.substring(0, 10)}...)`,
+    );
 
     try {
       const oauth2Client = new google.auth.OAuth2(
         process.env.GOOGLE_CLIENT_ID,
         process.env.GOOGLE_CLIENT_SECRET,
       );
-      
+
       oauth2Client.setCredentials({ access_token: accessToken });
 
       const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
@@ -99,10 +123,14 @@ export class UsersService {
       }
     } catch (error: any) {
       const status = error.response?.status || error.status || error.code;
-      this.logger.error(`Google Token validation failed (Status: ${status}): ${error.message}`);
-      
+      this.logger.error(
+        `Google Token validation failed (Status: ${status}): ${error.message}`,
+      );
+
       if (status === 401) {
-        this.logger.warn('Token is definitively invalid or expired according to Google');
+        this.logger.warn(
+          'Token is definitively invalid or expired according to Google',
+        );
       }
     }
 
@@ -119,6 +147,61 @@ export class UsersService {
     });
   }
 
+  async linkAccount(
+    userId: string,
+    data: {
+      provider: string;
+      providerId: string;
+      instanceUrl?: string;
+      accessToken?: string;
+      login?: string;
+      password?: string;
+    },
+  ) {
+    this.logger.log(`Linking ${data.provider} account for user ${userId}`);
+    const expiresAt = data.provider === 'CANVAS' 
+      ? new Date(Date.now() + 120 * 24 * 60 * 60 * 1000) 
+      : null;
+
+    return await this.prisma.account.upsert({
+      where: {
+        userId_provider_providerId: {
+          userId,
+          provider: data.provider,
+          providerId: data.providerId,
+        },
+      },
+      update: {
+        instanceUrl: data.instanceUrl,
+        accessToken: data.accessToken,
+        login: data.login,
+        password: data.password,
+        expiresAt,
+      },
+      create: {
+        userId,
+        provider: data.provider,
+        providerId: data.providerId,
+        instanceUrl: data.instanceUrl,
+        accessToken: data.accessToken,
+        login: data.login,
+        password: data.password,
+        expiresAt,
+      },
+    });
+  }
+
+  async deleteAccount(userId: string, provider: string, providerId: string) {
+    this.logger.log(`Unlinking ${provider} account for user ${userId}`);
+    return await this.prisma.account.deleteMany({
+      where: {
+        userId,
+        provider,
+        providerId,
+      },
+    });
+  }
+
   async updateTelegramCode(userId: string, code: string) {
     return await this.prisma.user.update({
       where: { id: userId },
@@ -126,19 +209,27 @@ export class UsersService {
     });
   }
 
-  async hideCourse(userId: string, courseId: string) {
+  async hideCourse(
+    userId: string,
+    courseId: string,
+    provider: string = 'GOOGLE',
+  ) {
     return await this.prisma.ignoredCourse.upsert({
       where: {
-        courseId_userId: { courseId, userId },
+        courseId_userId_provider: { courseId, userId, provider },
       },
       update: {},
-      create: { courseId, userId },
+      create: { courseId, userId, provider },
     });
   }
 
-  async unhideCourse(userId: string, courseId: string) {
+  async unhideCourse(
+    userId: string,
+    courseId: string,
+    provider: string = 'GOOGLE',
+  ) {
     return await this.prisma.ignoredCourse.deleteMany({
-      where: { courseId, userId },
+      where: { courseId, userId, provider },
     });
   }
 
@@ -146,22 +237,26 @@ export class UsersService {
     const ignored = await this.prisma.ignoredCourse.findMany({
       where: { userId },
     });
-    return ignored.map(ic => ic.courseId);
+    return ignored.map((ic) => ic.courseId);
   }
 
-  async hideTask(userId: string, taskId: string) {
+  async hideTask(userId: string, taskId: string, provider: string = 'GOOGLE') {
     return await this.prisma.ignoredTask.upsert({
       where: {
-        taskId_userId: { taskId, userId },
+        taskId_userId_provider: { taskId, userId, provider },
       },
       update: {},
-      create: { taskId, userId },
+      create: { taskId, userId, provider },
     });
   }
 
-  async unhideTask(userId: string, taskId: string) {
+  async unhideTask(
+    userId: string,
+    taskId: string,
+    provider: string = 'GOOGLE',
+  ) {
     return await this.prisma.ignoredTask.deleteMany({
-      where: { taskId, userId },
+      where: { taskId, userId, provider },
     });
   }
 
@@ -169,6 +264,6 @@ export class UsersService {
     const ignored = await this.prisma.ignoredTask.findMany({
       where: { userId },
     });
-    return ignored.map(it => it.taskId);
+    return ignored.map((it) => it.taskId);
   }
 }

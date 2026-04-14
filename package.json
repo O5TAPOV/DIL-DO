@@ -9,6 +9,8 @@
     "node": ">=20.0.0"
   },
   "scripts": {
+    "build": "npm run build:all",
+    "start:dev": "npm run dev",
     "install:all": "npm install",
     "postinstall": "npx prisma generate --schema=apps/backend/prisma/schema.prisma",
     "build:all": "npm run build -w apps/backend && npm run build -w apps/frontend",

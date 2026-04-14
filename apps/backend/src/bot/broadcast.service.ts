@@ -7,11 +7,14 @@ export class BroadcastService {
    * Очікує формат "Категорія: Текст. Категорія: Текст."
    */
   public prepareTemplate(rawText: string): string {
-    const lines = rawText.split('.').map(s => s.trim()).filter(Boolean);
+    const lines = rawText
+      .split('.')
+      .map((s) => s.trim())
+      .filter(Boolean);
     let beautified = '🚀 **DIL-DO Оновлення!**\n\n';
 
     let hasContent = false;
-    lines.forEach(line => {
+    lines.forEach((line) => {
       if (line.includes(':')) {
         const [category, ...descParts] = line.split(':');
         const desc = descParts.join(':').trim();
@@ -51,7 +54,7 @@ export class BroadcastService {
         });
         successCount++;
         // Невелика затримка, щоб не спамити Telegram API
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await new Promise((resolve) => setTimeout(resolve, 50));
       } catch (error) {
         console.error(`Помилка відправки до ${user.telegramId}:`, error);
         failCount++;
@@ -82,8 +85,14 @@ export class BroadcastService {
         parse_mode: 'Markdown',
         ...Markup.inlineKeyboard([
           [
-            Markup.button.callback('✅ Так, вогонь!', `broadcast_confirm:${draftId}`),
-            Markup.button.callback('❌ Ні, видали', `broadcast_cancel:${draftId}`),
+            Markup.button.callback(
+              '✅ Так, вогонь!',
+              `broadcast_confirm:${draftId}`,
+            ),
+            Markup.button.callback(
+              '❌ Ні, видали',
+              `broadcast_cancel:${draftId}`,
+            ),
           ],
           [Markup.button.callback('⏳ Нагадай пізніше', 'broadcast_later')],
         ]),

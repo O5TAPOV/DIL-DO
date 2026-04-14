@@ -10,34 +10,39 @@ async function syncDatabases() {
   const devUrl = process.env.DEV_DATABASE_URL;
 
   if (!prodUrl || !devUrl) {
-    console.error('❌ Помилка: Вкажіть PROD_DATABASE_URL та DEV_DATABASE_URL у .env файлі.');
+    console.error(
+      '❌ Помилка: Вкажіть PROD_DATABASE_URL та DEV_DATABASE_URL у .env файлі.',
+    );
     process.exit(1);
   }
 
   console.log('🔗 Підключення до систем...');
-  
+
   const prodPrisma = new PrismaClient({
     datasources: { db: { url: prodUrl } },
   });
-  
+
   const devPrisma = new PrismaClient({
     datasources: { db: { url: devUrl } },
   });
 
   try {
     console.log('📥 Отримую дані з Production (Railway)...');
-    
-    // Витягуємо дані з усіх таблиць
-    const [users, broadcasts, courses, tasks, stickers, feedback] = await Promise.all([
-      prodPrisma.user.findMany(),
-      prodPrisma.broadcast.findMany(),
-      prodPrisma.ignoredCourse.findMany(),
-      prodPrisma.ignoredTask.findMany(),
-      prodPrisma.sticker.findMany(),
-      prodPrisma.feedback.findMany(),
-    ]);
 
-    console.log(`✅ Отримано: ${users.length} юзерів, ${broadcasts.length} розсилок.`);
+    // Витягуємо дані з усіх таблиць
+    const [users, broadcasts, courses, tasks, stickers, feedback] =
+      await Promise.all([
+        prodPrisma.user.findMany(),
+        prodPrisma.broadcast.findMany(),
+        prodPrisma.ignoredCourse.findMany(),
+        prodPrisma.ignoredTask.findMany(),
+        prodPrisma.sticker.findMany(),
+        prodPrisma.feedback.findMany(),
+      ]);
+
+    console.log(
+      `✅ Отримано: ${users.length} юзерів, ${broadcasts.length} розсилок.`,
+    );
 
     console.log('🗑 Очищую Development базу (Supabase)...');
     // Очищаємо в зворотному порядку через залежності
@@ -55,11 +60,11 @@ async function syncDatabases() {
     for (const user of users) {
       await devPrisma.user.create({ data: user });
     }
-    
+
     if (broadcasts.length > 0) {
       await devPrisma.broadcast.createMany({ data: broadcasts });
     }
-    
+
     if (courses.length > 0) {
       await devPrisma.ignoredCourse.createMany({ data: courses });
     }
@@ -78,7 +83,6 @@ async function syncDatabases() {
 
     console.log('✨ СИНХРОНІЗАЦІЯ ЗАВЕРШЕНА УСПІШНО! ✨');
     console.log('Тепер ви можете працювати локально з реальними даними.');
-
   } catch (error) {
     console.error('❌ Помилка під час синхронізації:', error);
   } finally {

@@ -187,20 +187,21 @@ export const handleHideTask = async (
 
   if (user) {
     // Вимикаємо конкретні правила лінтера для цього виклику
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+
     try {
       await prisma.ignoredTask.upsert({
         where: {
-          taskId_userId: {
-            // Це працює, якщо у тебе в схемі стоїть @@unique([taskId, userId])
+          taskId_userId_provider: {
             taskId: taskId,
             userId: user.id,
+            provider: 'GOOGLE',
           },
         },
-        update: {}, // Якщо вже є — нічого не міняємо
+        update: {},
         create: {
           taskId: taskId,
           userId: user.id,
+          provider: 'GOOGLE',
         },
       });
     } catch (e) {

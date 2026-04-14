@@ -34,10 +34,11 @@ export const AchievementsGallery = ({ achievements }: { achievements: Achievemen
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: i * 0.05 }}
-            className={`relative p-5 rounded-3xl border ${
+            className={`relative p-4 sm:p-5 rounded-3xl border ${
               ach.unlocked ? RARITY_STYLES[ach.rarity] : 'border-white/5 bg-black/40 grayscale opacity-40'
             } transition-all duration-500 group overflow-hidden h-full flex flex-col`}
           >
+
             {/* Locked Overlay */}
             {!ach.unlocked && (
               <div className="absolute inset-0 flex items-center justify-center z-10">

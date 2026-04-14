@@ -16,8 +16,8 @@ export const registerStickerHandlers = (bot: Telegraf<Context>) => {
 
     await ctx.reply(
       '🌟 **Додавання стікера**\n\n' +
-      'Просто надішли мені будь-який стікер у цей чат, і я видам тобі його `file_id`, який ти зможеш додати до коду!',
-      { parse_mode: 'Markdown' }
+        'Просто надішли мені будь-який стікер у цей чат, і я видам тобі його `file_id`, який ти зможеш додати до коду!',
+      { parse_mode: 'Markdown' },
     );
   });
 
@@ -27,8 +27,8 @@ export const registerStickerHandlers = (bot: Telegraf<Context>) => {
       const fileId = ctx.message.sticker.file_id;
       await ctx.reply(
         `✅ Стікер зловлено! Ось його File ID:\n\n\`${fileId}\`\n\n` +
-        `Скопіюй його та додай у масив \`moeruChanStickers\` в \`sticker-logic.ts\`.`,
-        { parse_mode: 'Markdown' }
+          `Скопіюй його та додай у масив \`moeruChanStickers\` в \`sticker-logic.ts\`.`,
+        { parse_mode: 'Markdown' },
       );
     }
   });
@@ -42,7 +42,8 @@ export const sendPraiseSticker = async (telegramId: string) => {
   const bot = require('./bot-instance').getBot();
   if (!bot) return;
 
-  const randomSticker = moeruChanStickers[Math.floor(Math.random() * moeruChanStickers.length)];
+  const randomSticker =
+    moeruChanStickers[Math.floor(Math.random() * moeruChanStickers.length)];
   try {
     await bot.telegram.sendSticker(telegramId, randomSticker);
   } catch (error) {

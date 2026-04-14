@@ -2,9 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '../../prisma/prisma.client';
 import { getBot } from '../bot-instance';
-import { google, classroom_v1 } from 'googleapis';
 import { Markup } from 'telegraf';
 import { BroadcastService } from '../broadcast.service';
+import { StatsService } from '../../modules/users/stats.service';
+import { StatsData, CourseDetail, TaskDetail } from '../../modules/users/types';
+import { sendPraiseSticker } from '../sticker-logic';
+import { classroom_v1 } from 'googleapis';
+import { mainKeyboard } from '../command';
+import { InlineKeyboardButton } from 'telegraf/types';
 
 // Інтерфейс для усунення помилок ESLint про "any"
 interface CourseWithTasks extends classroom_v1.Schema$Course {
@@ -17,6 +22,8 @@ export class NotificationsService {
   private prisma = prisma;
   private cooldowns = new Map<string, number>();
   private broadcastService = new BroadcastService();
+
+  constructor(private readonly statsService: StatsService) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
   async handleCron() {
@@ -43,11 +50,7 @@ export class NotificationsService {
         this.logger.log(
           `Надсилаю дайджест для: ${user.name || user.telegramId?.toString() || 'Unknown'}`,
         );
-        await this.sendTasksUpdate(
-          user.telegramId!.toString(),
-          user.accessToken!,
-          false,
-        );
+        await this.sendTasksUpdate(user.id, user.telegramId!.toString(), false);
       }
 
       // Перевірка нагадувань для розсилок (чернеток)
@@ -60,8 +63,11 @@ export class NotificationsService {
 
       for (const broadcast of pendingBroadcasts) {
         this.logger.log(`Надсилаю нагадування про розсилку: ${broadcast.id}`);
-        await this.broadcastService.sendPreview(broadcast.id, broadcast.content);
-        
+        await this.broadcastService.sendPreview(
+          broadcast.id,
+          broadcast.content,
+        );
+
         // Очищаємо час нагадування, щоб не спамити щохвилини
         await this.prisma.broadcast.update({
           where: { id: broadcast.id },
@@ -73,11 +79,10 @@ export class NotificationsService {
     }
   }
 
-  private formatDeadlineEmoji(task: classroom_v1.Schema$CourseWork): string {
-    if (!task.dueDate || !task.dueDate.day || !task.dueDate.month) return '♾️';
-    const day = String(task.dueDate.day).padStart(2, '0');
-    const month = String(task.dueDate.month).padStart(2, '0');
-    return `⏳ ${day}.${month}`;
+  private formatDeadlineEmoji(task: TaskDetail): string {
+    if (task.isOverdue) return '⚠️';
+    if (!task.dueDate) return '♾️';
+    return `⏳ ${task.dueDate}`;
   }
 
   private truncateText(
@@ -98,156 +103,63 @@ export class NotificationsService {
   }
 
   async sendTasksUpdate(
+    userId: string,
     telegramId: string,
-    accessToken: string,
     isManual = false,
+    providerIndex = 0,
   ) {
     const bot = getBot();
     if (!bot) return;
 
     try {
-      const userRecord = await this.prisma.user.findFirst({
-        where: { telegramId: BigInt(telegramId) },
-        include: { ignoredTasks: true, ignoredCourses: true },
-      });
-
-      if (!userRecord || !userRecord.refreshToken) return; // Додав перевірку на refreshToken
-
-      const auth = new google.auth.OAuth2(
-        process.env.GOOGLE_CLIENT_ID,
-        process.env.GOOGLE_CLIENT_SECRET,
+      const stats = await this.statsService.getStats(userId);
+      const coursesWithTasks = stats.detailedCourses.filter(
+        (c) => c.upcomingTasks.length > 0,
       );
 
-      // ВИПРАВЛЕНО: використовуємо userRecord
-      auth.setCredentials({ refresh_token: userRecord.refreshToken });
+      const providers = Array.from(
+        new Set(coursesWithTasks.map((c) => c.provider || 'GOOGLE')),
+      );
+      const activeProvider = providers[providerIndex] || providers[0];
+      const providerCourses = coursesWithTasks.filter(
+        (c) => (c.provider || 'GOOGLE') === activeProvider,
+      );
 
-      // ВИПРАВЛЕНО: прибрав запис у змінну credentials, яка не використовується
-      await auth.refreshAccessToken();
-
-      // Авто-рефреш: якщо токен оновиться, записуємо в базу
-      auth.on('tokens', (tokens) => {
-        if (tokens.access_token) {
-          this.prisma.user
-            .update({
-              where: { telegramId: BigInt(telegramId) },
-              data: { accessToken: tokens.access_token },
-            })
-            .catch((err) => this.logger.error(`[DB ERROR] Refresh: ${err}`));
-        }
-      });
-
-      const classroom = google.classroom({ version: 'v1', auth });
-
-      // ФІКС ТИПУ: кажемо, що нам треба тільки data, ігноруючи проблемні headers
-      let coursesRes: { data: classroom_v1.Schema$ListCoursesResponse };
-
-      try {
-        const response = await classroom.courses.list({
-          courseStates: ['ACTIVE'],
-          studentId: 'me',
-        });
-        coursesRes = response; // Тепер TS не буде лаятися на хедери
-      } catch (e: unknown) {
-        // ФІКС ESLint для .code
-        const error = e as { code?: number };
-        if (error.code === 401) {
-          this.logger.error(`[401] Токен юзера ${telegramId} протух.`);
-          if (isManual) {
-            await bot.telegram.sendMessage(
-              telegramId,
-              '🔑 <b>Сесія вичерпана.</b> Будь ласка, авторизуйтесь знову через /start.',
-              { parse_mode: 'HTML' },
-            );
-          }
-          return;
-        }
-        throw e;
-      }
-
-      let courses = coursesRes.data.courses || [];
-      const ignoredCourseIds = userRecord.ignoredCourses.map(c => c.courseId);
-      courses = courses.filter(c => c.id && !ignoredCourseIds.includes(c.id));
-      
-      // ФІКС: явно вказуємо тип масиву, щоб ESLint не бачив any
-      const coursesWithTasks: CourseWithTasks[] = [];
-      let totalTasksCount = 0;
-
-      for (const course of courses) {
-        try {
-          const courseId = course.id!;
-
-          // 1. Отримуємо всі завдання курсу
-          const worksRes = await classroom.courses.courseWork.list({
-            courseId,
-          });
-          const works = worksRes.data.courseWork || [];
-
-          // 2. Отримуємо ТВОЇ здані роботи
-          // ФІКС: використовуємо userId замість studentId і додаємо courseWorkId: '-'
-          const submissionsRes =
-            await classroom.courses.courseWork.studentSubmissions.list({
-              courseId,
-              courseWorkId: '-',
-              userId: 'me',
-            });
-
-          const submissions = submissionsRes.data.studentSubmissions || [];
-
-          // Створюємо список ID зданих завдань з типізацією
-          const completedTaskIds: string[] = submissions
-            .filter((s) => s.state === 'TURNED_IN' || s.state === 'RETURNED')
-            .map((s) => s.courseWorkId)
-            .filter((id): id is string => !!id); // Відсіюємо можливі undefined
-
-          const ignoredTaskIds = userRecord.ignoredTasks.map((t) => t.taskId);
-
-          // 3. Фільтруємо: не в ігнорі і НЕ в списку зданих
-          const filteredWorks = works.filter(
-            (t) =>
-              t.id &&
-              !ignoredTaskIds.includes(t.id) &&
-              !completedTaskIds.includes(t.id),
-          );
-
-          const upcomingTasks = filteredWorks.slice(0, 3);
-
-          if (upcomingTasks.length > 0) {
-            coursesWithTasks.push({
-              ...course,
-              upcomingTasks,
-            } as CourseWithTasks);
-            totalTasksCount += upcomingTasks.length;
-          }
-        } catch (err) {
-          this.logger.error(
-            `Помилка курсу ${course.name}: ${err instanceof Error ? err.message : String(err)}`,
-          );
-          continue;
-        }
-      }
+      const totalTasksCount = coursesWithTasks.reduce(
+        (acc, c) => acc + c.upcomingTasks.length,
+        0,
+      );
 
       let treeMessage = '';
       if (coursesWithTasks.length === 0) {
         treeMessage = '🎉 <b>Усі хвости закриті!</b>';
       } else {
-        for (let i = 0; i < coursesWithTasks.length; i++) {
-          const courseBlock = coursesWithTasks[i];
-          const isLastCourse = i === coursesWithTasks.length - 1;
+        const providerName =
+          activeProvider === 'GOOGLE' ? 'Google Classroom' : activeProvider;
+        treeMessage = `🌐 <b>Система: ${providerName}</b>\n\n`;
+
+        for (let i = 0; i < providerCourses.length; i++) {
+          const courseBlock = providerCourses[i];
+          const isLastCourse = i === providerCourses.length - 1;
 
           const safeCourseName = this.escapeHTML(
             this.truncateText(courseBlock.name, 30),
           );
-          let courseChunk = `${isLastCourse ? '┗' : '┣'} 🎓 <b>${safeCourseName}</b>\n`;
+
+          const providerEmoji = courseBlock.provider === 'GOOGLE' ? '🎓' : '🎨';
+          let courseChunk = `${isLastCourse ? '┗' : '┣'} ${providerEmoji} <b>${safeCourseName}</b>\n`;
           const linePrefix = isLastCourse ? '   ' : '┃ ';
 
-          courseBlock.upcomingTasks.forEach((task, tIdx) => {
-            const isLastTask = tIdx === courseBlock.upcomingTasks.length - 1;
+          courseBlock.upcomingTasks.slice(0, 5).forEach((task, tIdx) => {
+            const isLastTask =
+              tIdx === Math.min(courseBlock.upcomingTasks.length, 5) - 1;
             const branch = isLastTask ? '┗' : '┣';
-            // Екрануємо тайтл таски
             const safeTaskTitle = this.escapeHTML(
-              this.truncateText(task.title, 25),
+              this.truncateText(task.title, 35),
             );
-            courseChunk += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${safeTaskTitle}\n`;
+            
+            const overdueLabel = task.isOverdue ? ' <b>❗ ПРОСТРОЧЕНО</b>' : '';
+            courseChunk += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${safeTaskTitle}${overdueLabel}\n`;
           });
 
           if (!isLastCourse) courseChunk += `${linePrefix}\n`;
@@ -264,30 +176,101 @@ export class NotificationsService {
         ? '🔄 <b>Твої актуальні хвости:</b>\n\n'
         : '🌅 <b>Щоденний дайджест:</b>\n\n';
       const footer =
-        totalTasksCount > 0 ? `\n<i>Всього: ${totalTasksCount}</i>` : '';
+        totalTasksCount > 0
+          ? `\n<i>Всього завдань: ${totalTasksCount}</i>`
+          : '';
 
-      const keyboard = Markup.inlineKeyboard([
-        [Markup.button.callback('Налаштувати ігнор 🙈', 'ig_clist:0')],
-        [Markup.button.callback('👤 Профіль', 'open_profile')],
+      const buttons: InlineKeyboardButton.CallbackButton[][] = [];
+
+      // Pagination buttons
+      if (providers.length > 1) {
+        const row: InlineKeyboardButton.CallbackButton[] = [];
+        if (providerIndex > 0) {
+          row.push(
+            Markup.button.callback(
+              '⬅️ Назад',
+              `tasks_page:${providerIndex - 1}`,
+            ),
+          );
+        }
+        row.push(
+          Markup.button.callback(
+            `${providerIndex + 1} / ${providers.length}`,
+            'ignore_noop',
+          ),
+        );
+        if (providerIndex < providers.length - 1) {
+          row.push(
+            Markup.button.callback(
+              'Вперед ➡️',
+              `tasks_page:${providerIndex + 1}`,
+            ),
+          );
+        }
+        buttons.push(row);
+      }
+
+      buttons.push([
+        Markup.button.callback('Налаштувати ігнор 🙈', 'ig_clist:0'),
       ]);
+      buttons.push([Markup.button.callback('👤 Профіль', 'open_profile')]);
 
-      await bot.telegram.sendMessage(
-        telegramId,
-        header + treeMessage + footer,
-        {
-          parse_mode: 'HTML',
-          ...keyboard,
-        },
-      );
+      const keyboard = Markup.inlineKeyboard(buttons);
 
-      // Якщо всі хвости закриті — надсилаємо стікер похвали!
+      if (isManual && providerIndex > 0) {
+        await bot.telegram
+          .editMessageText(
+            telegramId,
+            undefined, // messageId - this is tricky in sendTasksUpdate
+            undefined, // inlineMessageId
+            header + treeMessage + footer,
+            { parse_mode: 'HTML', ...keyboard },
+          )
+          .catch(async () => {
+            // Fallback to new message
+            await bot.telegram.sendMessage(
+              telegramId,
+              header + treeMessage + footer,
+              { parse_mode: 'HTML', ...keyboard },
+            );
+          });
+      } else {
+        await bot.telegram.sendMessage(
+          telegramId,
+          header + treeMessage + footer,
+          {
+            parse_mode: 'HTML',
+            ...keyboard,
+          },
+        );
+      }
+
       if (coursesWithTasks.length === 0) {
-        const { sendPraiseSticker } = require('../sticker-logic');
         await sendPraiseSticker(telegramId);
       }
-    } catch (error) {
-      this.logger.error(`[CRITICAL] Error for ${telegramId}: ${error}`);
+    } catch (error: any) {
+      this.logger.error(
+        `[CRITICAL] Error for ${telegramId}: ${error.message || error}`,
+      );
     }
+  }
+
+  async sendDailyDigest(telegramId: string, stats: StatsData) {
+    const bot = getBot();
+    if (!bot) return;
+
+    const message =
+      `🌅 <b>Твій щоденний звіт:</b>\n\n` +
+      `📊 Рівень: ${stats.gamification.level}\n` +
+      `🔥 Стрік: ${stats.gamification.streak} днів\n` +
+      `🚀 Ранг: ${stats.gamification.rank}\n\n` +
+      `📅 Завдань сьогодні: ${stats.deadlines}\n` +
+      `✅ Ефективність: ${stats.efficiency}%`;
+
+    await bot.telegram.sendMessage(telegramId, message, {
+      parse_mode: 'HTML',
+      ...mainKeyboard,
+    });
   }
 
   isSpamming(telegramId: string): boolean {

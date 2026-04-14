@@ -2,16 +2,22 @@ import { Context, Telegraf, NarrowedContext, Markup } from 'telegraf';
 import { Update, CallbackQuery } from 'telegraf/types';
 import { prisma } from '../prisma/prisma.client';
 import { NotificationsService } from './notifications/notifications.service';
-import { showProfile, handleTimeShift, handleToggleUpdates, clearIgnoreList } from './profile-logic';
+import { StatsService } from '../modules/users/stats.service';
+import {
+  showProfile,
+  handleTimeShift,
+  handleToggleUpdates,
+  clearIgnoreList,
+} from './profile-logic';
 import { BroadcastService } from './broadcast.service';
 import {
   showCoursesList,
   showCourseTasks,
   handleHideTask,
 } from './ignore-logic';
+import { CANVAS_CONNECT_SCENE } from './scenes/canvas-connect.scene';
 
-const notificationsService = new NotificationsService();
-const broadcastService = new BroadcastService();
+// Видалено ручне створення, сервіси прийдуть через registerHandlers
 
 // Тип для обробки колбеків (кнопок під повідомленнями)
 type CallbackCtx = NarrowedContext<
@@ -56,15 +62,22 @@ const showBroadcastDelayMenu = async (ctx: Context, draftId: string) => {
       Markup.button.callback('➖ 15 хв', `br_shift:${draftId}:-15`),
       Markup.button.callback('➕ 15 хв', `br_shift:${draftId}:15`),
     ],
-    [Markup.button.callback(`✅ ПІДТВЕРДИТИ НА ${timeStr}`, `br_approve:${draftId}`)],
+    [
+      Markup.button.callback(
+        `✅ ПІДТВЕРДИТИ НА ${timeStr}`,
+        `br_approve:${draftId}`,
+      ),
+    ],
     [Markup.button.callback('❌ Скасувати', 'broadcast_cancel_menu')],
   ]);
 
   if (ctx.callbackQuery) {
-    await ctx.editMessageText(text, {
-      parse_mode: 'Markdown',
-      ...keyboard,
-    }).catch(() => {});
+    await ctx
+      .editMessageText(text, {
+        parse_mode: 'Markdown',
+        ...keyboard,
+      })
+      .catch(() => {});
   } else {
     await ctx.reply(text, {
       parse_mode: 'Markdown',
@@ -80,7 +93,11 @@ export const mainKeyboard = () => {
   ]).resize();
 };
 
-export const registerHandlers = (bot: Telegraf<Context>) => {
+export const registerHandlers = (
+  bot: Telegraf<Context>,
+  notificationsService: NotificationsService,
+  broadcastService: BroadcastService,
+) => {
   // -- ТЕКСТОВІ КОМАНДИ (Нижня клавіатура) --
 
   // Обробка натискання на "Мій профіль 👤"
@@ -129,11 +146,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
 
     await ctx.reply('🔄 Перевіряю Classroom...', mainKeyboard());
 
-    await notificationsService.sendTasksUpdate(
-      telegramId,
-      user.accessToken,
-      true,
-    );
+    await notificationsService.sendTasksUpdate(user.id, telegramId, true);
   });
 
   // --- КНОПКА ПІДТРИМКИ ---
@@ -147,9 +160,7 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
       {
         parse_mode: 'Markdown',
         ...Markup.inlineKeyboard([
-          [
-            Markup.button.url('☕️ Закинути на каву (MonoBank)', donateUrl),
-          ],
+          [Markup.button.url('☕️ Закинути на каву (MonoBank)', donateUrl)],
         ]),
       },
     );
@@ -192,11 +203,30 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
       },
     );
 
-    // Встановлюємо стан очікування фідбеку (можна через простий об'єкт у пам'яті для швидкості)
-    // Але краще передати це в index.ts через якийсь спільний стан
     (ctx as any).session = (ctx as any).session || {};
     (ctx as any).session.waitingForFeedback = true;
   });
+
+  // --- КОМАНДА /connect ---
+  bot.command('connect', async (ctx) => {
+    await ctx.reply(
+      '🛰️ **Підключення нових платформ**\n\n' +
+        'Оберіть систему, яку хочете додати до свого хабу:',
+      {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [
+            Markup.button.callback(
+              '🎓 Google Classroom (Вже підключено)',
+              'ignore_noop',
+            ),
+          ],
+          [Markup.button.callback('🎨 Canvas (Beta)', 'connect_canvas')],
+        ]),
+      },
+    );
+  });
+
 
   bot.hears('Скасувати ❌', async (ctx) => {
     (ctx as any).session = (ctx as any).session || {};
@@ -223,10 +253,10 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
     }
 
     const beautified = broadcastService.prepareTemplate(rawText);
-    
+
     // Зберігаємо чернетку в базу
     const draft = await prisma.broadcast.create({
-      data: { content: beautified, status: 'DRAFT' }
+      data: { content: beautified, status: 'DRAFT' },
     });
 
     await ctx.reply(
@@ -239,8 +269,14 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
         parse_mode: 'Markdown',
         ...Markup.inlineKeyboard([
           [
-            Markup.button.callback('✅ Так, вогонь!', `broadcast_confirm:${draft.id}`),
-            Markup.button.callback('❌ Ні, видали', `broadcast_cancel:${draft.id}`),
+            Markup.button.callback(
+              '✅ Так, вогонь!',
+              `broadcast_confirm:${draft.id}`,
+            ),
+            Markup.button.callback(
+              '❌ Ні, видали',
+              `broadcast_cancel:${draft.id}`,
+            ),
           ],
           [Markup.button.callback('⏳ Нагадай пізніше', 'broadcast_later')],
         ]),
@@ -290,48 +326,59 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   // -- ОБРОБКА РОЗСИЛКИ (Admins only) --
 
   bot.action(/^broadcast_confirm:(.+)$/, async (ctx) => {
-    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
+    if (ctx.from?.id.toString() !== ADMIN_ID)
+      return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
 
     if (!draft || draft.status !== 'DRAFT') {
-      return ctx.answerCbQuery('❌ Помилка: чернетку не знайдено або вже надіслано.');
+      return ctx.answerCbQuery(
+        '❌ Помилка: чернетку не знайдено або вже надіслано.',
+      );
     }
 
-    await ctx.editMessageText('🚀 **Починаю розсилку...**', { parse_mode: 'Markdown' });
+    await ctx.editMessageText('🚀 **Починаю розсилку...**', {
+      parse_mode: 'Markdown',
+    });
 
     const result = await broadcastService.sendToAll(draft.content);
 
     await prisma.broadcast.update({
       where: { id: draftId },
-      data: { status: 'SENT' }
+      data: { status: 'SENT' },
     });
 
     await ctx.reply(
       `✅ **Розсилку завершено!**\n\n` +
-      `📊 Результати:\n` +
-      `• Успішно: ${result.successCount}\n` +
-      `• Помилок: ${result.failCount}`,
-      { parse_mode: 'Markdown' }
+        `📊 Результати:\n` +
+        `• Успішно: ${result.successCount}\n` +
+        `• Помилок: ${result.failCount}`,
+      { parse_mode: 'Markdown' },
     );
   });
 
   bot.action(/^broadcast_cancel:(.+)$/, async (ctx) => {
-    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
+    if (ctx.from?.id.toString() !== ADMIN_ID)
+      return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     await prisma.broadcast.update({
       where: { id: draftId },
-      data: { status: 'CANCELED' }
+      data: { status: 'CANCELED' },
     });
     await ctx.editMessageText('❌ Розсилку скасовано та видалено.');
   });
 
   bot.action('broadcast_later', async (ctx) => {
-    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
+    if (ctx.from?.id.toString() !== ADMIN_ID)
+      return ctx.answerCbQuery('Доступ заборонено.');
     const mCtx = ctx as CallbackCtx;
     // Шукаємо ID чернетки в кнопках попереднього повідомлення
-    const draftId = (mCtx.callbackQuery as any).message?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.split(':')[1];
-    
+    const draftId = (
+      mCtx.callbackQuery as any
+    ).message?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.split(
+      ':',
+    )[1];
+
     if (draftId) {
       await showBroadcastDelayMenu(ctx, draftId);
     } else {
@@ -346,15 +393,17 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action(/^br_shift:(.+):(-?\d+)$/, async (ctx) => {
-    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
+    if (ctx.from?.id.toString() !== ADMIN_ID)
+      return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     const shift = parseInt(ctx.match[2], 10);
 
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
-    if (!draft || !draft.remindAt) return ctx.answerCbQuery('❌ Помилка завантаження.');
+    if (!draft || !draft.remindAt)
+      return ctx.answerCbQuery('❌ Помилка завантаження.');
 
     const newRemindAt = new Date(draft.remindAt.getTime() + shift * 60 * 1000);
-    
+
     // Забороняємо ставити час у минулому при накрутці
     if (newRemindAt.getTime() < Date.now() - 60000) {
       return ctx.answerCbQuery('⚠️ Не можна поставити час у минулому!');
@@ -369,7 +418,8 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
   });
 
   bot.action(/^br_approve:(.+)$/, async (ctx) => {
-    if (ctx.from?.id.toString() !== ADMIN_ID) return ctx.answerCbQuery('Доступ заборонено.');
+    if (ctx.from?.id.toString() !== ADMIN_ID)
+      return ctx.answerCbQuery('Доступ заборонено.');
     const draftId = ctx.match[1];
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
     if (!draft || !draft.remindAt) return ctx.answerCbQuery('❌ Помилка.');
@@ -380,7 +430,10 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
       timeZone: 'Europe/Kyiv',
     });
 
-    await ctx.editMessageText(`✅ Окей! Нагадаю про цю розсилку сьогодні о **${timeStr}**.`, { parse_mode: 'Markdown' });
+    await ctx.editMessageText(
+      `✅ Окей! Нагадаю про цю розсилку сьогодні о **${timeStr}**.`,
+      { parse_mode: 'Markdown' },
+    );
   });
 
   bot.action('broadcast_cancel_menu', async (ctx) => {
@@ -422,12 +475,35 @@ export const registerHandlers = (bot: Telegraf<Context>) => {
 
     if (user?.accessToken) {
       await ctx.editMessageText('🔄 Оновлюю дані...').catch(() => {});
+      await notificationsService.sendTasksUpdate(user.id, telegramId, true);
+    }
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
+  });
+
+  // Навігація в каруселі завдань
+  bot.action(/^tasks_page:(\d+)$/, async (ctx) => {
+    const telegramId = ctx.from?.id.toString();
+    if (!telegramId) return;
+
+    const page = parseInt(ctx.match[1], 10);
+    const user = await prisma.user.findFirst({
+      where: { telegramId: BigInt(telegramId) },
+    });
+
+    if (user) {
       await notificationsService.sendTasksUpdate(
+        user.id,
         telegramId,
-        user.accessToken,
         true,
+        page,
       );
     }
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
+  });
+
+  // Підключення Canvas (вхід у сцену)
+  bot.action('connect_canvas', async (ctx) => {
+    await (ctx as any).scene.enter(CANVAS_CONNECT_SCENE);
     await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 

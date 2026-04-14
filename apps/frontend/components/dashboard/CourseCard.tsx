@@ -3,7 +3,7 @@ import { useState, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, FileText, AlertCircle, EyeOff, CheckCircle2, ChevronDown, RotateCw } from 'lucide-react';
 import type { Course } from '@/app/dashboard/page';
-import { TaskCarouselModal } from '@/components/dashboard/TaskCarouselModal';
+import { TaskListModal } from '@/components/dashboard/TaskListModal';
 
 export const CourseCard = ({ 
   course, 
@@ -29,19 +29,22 @@ export const CourseCard = ({
         layout
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="p-6 bg-white/[0.04] backdrop-blur-2xl rounded-[32px] border border-white/10 hover:border-blue-500/30 transition-all group flex flex-col min-h-[340px] shadow-2xl relative overflow-hidden"
+        className="p-4 sm:p-6 bg-white/[0.04] backdrop-blur-2xl rounded-[32px] border border-white/10 hover:border-blue-500/30 transition-all group flex flex-col min-h-[320px] sm:min-h-[340px] shadow-2xl relative overflow-hidden"
+
       >
         <div className="flex justify-between items-start mb-2 gap-3 relative z-10">
-          <h3 className="text-xl font-bold text-white leading-tight group-hover:text-blue-400 transition-colors line-clamp-2 min-h-[3.5rem] flex-1">
+          <h3 className="text-lg sm:text-xl font-bold text-white leading-tight group-hover:text-blue-400 transition-colors line-clamp-2 min-h-[3rem] sm:min-h-[3.5rem] flex-1">
             {course.name}
           </h3>
+
           <div className="flex flex-col items-end gap-1">
-            <span className="text-2xl font-black text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
+            <span className="text-xl sm:text-2xl font-black text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
               {course.progress}%
             </span>
             <button onClick={() => onHide(course.id)} title="Сховати курс" className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/5 active:scale-95">
-              <EyeOff className="w-4 h-4 text-white/40 hover:text-white" />
+              <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/40 hover:text-white" />
             </button>
+
           </div>
         </div>
 
@@ -157,7 +160,7 @@ export const CourseCard = ({
       </motion.div>
 
       {showModal && (
-        <TaskCarouselModal 
+        <TaskListModal 
           course={course} 
           onClose={() => setShowModal(false)} 
           onHideTask={onHideTask}

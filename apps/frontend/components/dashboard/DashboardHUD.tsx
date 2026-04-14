@@ -2,6 +2,8 @@
 import { motion } from 'framer-motion';
 import { Flame, Trophy, Star, Zap } from 'lucide-react';
 
+
+
 interface Gamification {
   level: number;
   xp: number;
@@ -18,25 +20,31 @@ export const DashboardHUD = ({ data }: { data: Gamification }) => {
   const progressPercent = Math.min(Math.round((currentLevelProgress / levelTargetXP) * 100), 100);
 
   return (
+
     <motion.div 
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8"
+      className="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-6 mb-8"
+
     >
       {/* Level & Rank Card */}
-      <div className="lg:col-span-2 p-6 bg-white/[0.03] backdrop-blur-xl rounded-[32px] border border-white/10 relative overflow-hidden group shadow-2xl">
-        <div className="absolute top-0 right-0 p-8 opacity-10 group-hover:opacity-20 transition-opacity">
+      <div className="lg:col-span-2 p-4 sm:p-6 bg-white/[0.03] backdrop-blur-xl rounded-[32px] border border-white/10 relative overflow-hidden group shadow-2xl">
+        <div className="absolute top-0 right-0 p-4 sm:p-8 opacity-10 group-hover:opacity-20 transition-opacity">
+
           <Trophy className="w-24 h-24 text-blue-500" />
         </div>
         
         <div className="relative z-10">
+
+
           <div className="flex items-center gap-4 mb-4">
             <div className="w-14 h-14 bg-gradient-to-br from-blue-600 to-cyan-400 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 box-glow">
               <span className="text-2xl font-black text-white">{data.level}</span>
             </div>
             <div>
               <p className="text-[10px] font-black uppercase tracking-[3px] text-blue-400">Поточний ранг</p>
-              <h2 className="text-2xl font-black text-white tracking-tight">{data.rank}</h2>
+              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">{data.rank}</h2>
+
             </div>
           </div>
 
@@ -65,7 +73,8 @@ export const DashboardHUD = ({ data }: { data: Gamification }) => {
                 <Flame className={`w-8 h-8 ${data.streak > 0 ? 'text-orange-500 animate-pulse' : 'text-gray-600'}`} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-[2px] text-gray-500 mb-1">Поточний стрік</p>
-            <h3 className="text-4xl font-black text-white">{data.streak} <span className="text-sm text-gray-400 font-bold uppercase">Днів</span></h3>
+            <h3 className="text-3xl sm:text-4xl font-black text-white">{data.streak} <span className="text-[10px] sm:text-sm text-gray-400 font-bold uppercase">Днів</span></h3>
+
         </div>
       </div>
 
@@ -77,7 +86,8 @@ export const DashboardHUD = ({ data }: { data: Gamification }) => {
                 <Zap className="w-8 h-8 text-emerald-500" />
             </div>
             <p className="text-[10px] font-black uppercase tracking-[2px] text-gray-500 mb-1">Всього здано</p>
-            <h3 className="text-4xl font-black text-white">{data.totalCompleted} <span className="text-sm text-gray-400 font-bold uppercase">Робіт</span></h3>
+            <h3 className="text-3xl sm:text-4xl font-black text-white">{data.totalCompleted} <span className="text-[10px] sm:text-sm text-gray-400 font-bold uppercase">Робіт</span></h3>
+
         </div>
       </div>
     </motion.div>

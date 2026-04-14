@@ -50,10 +50,10 @@ return (
         
         {isLogged ? (
           <div className="flex gap-2">
-            <Button asChild variant="outline" className="rounded-xl px-8 py-6 text-lg font-bold">
+            <Button asChild variant="outline" className="rounded-xl px-8 py-6 text-lg font-bold transition-all hover:bg-zinc-100 dark:hover:bg-zinc-800">
               <Link href="/dashboard">Кабінет</Link>
             </Button>
-            <Button onClick={handleLogout} variant="ghost" className="rounded-xl px-4 py-6 text-muted-foreground">
+            <Button onClick={handleLogout} variant="ghost" className="rounded-xl px-4 py-6 text-muted-foreground transition-all">
               Вихід
             </Button>
           </div>
