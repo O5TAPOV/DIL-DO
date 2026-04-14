@@ -9,9 +9,10 @@ export const TaskListModal = ({
   onHideTask 
 }: { 
   course: Course; 
-  onClose: () => void;
-  onHideTask: (taskId: string) => void;
+  onClose: () => void; // course.provider | 'GOOGLE'
+  onHideTask: (taskId: string, provider: string) => void;
 }) => {
+
   const tasks = course.upcomingTasks;
 
   return (
@@ -88,12 +89,13 @@ export const TaskListModal = ({
                       </a>
     
                       <button 
-                        onClick={() => onHideTask(task.id)}
+                        onClick={() => onHideTask(task.id, course.provider || 'GOOGLE')}
                         className="p-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded-xl border border-red-500/10 transition-all opacity-0 group-hover/item:opacity-100"
                         title="Приховати (неможливо здати)"
                       >
                         <EyeOff className="w-4 h-4" />
                       </button>
+
                     </motion.div>
                   ))
             )}

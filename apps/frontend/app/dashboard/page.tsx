@@ -295,7 +295,7 @@ function DashboardContent() {
     }
   };
 
-  const handleHideCourse = async (id: string) => {
+  const handleHideCourse = async (id: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
     const courseToHide = stats.detailedCourses.find(c => c.id === id);
     if (!courseToHide) return;
@@ -304,17 +304,21 @@ function DashboardContent() {
     setStats({
       ...stats,
       detailedCourses: stats.detailedCourses.filter(c => c.id !== id),
-      hiddenCourses: [...(stats.hiddenCourses || []), { id: courseToHide.id, name: courseToHide.name }]
+      hiddenCourses: [...(stats.hiddenCourses || []), { id: courseToHide.id, name: courseToHide.name, provider: courseToHide.provider }]
     });
 
     try {
-      await fetchWithAuth(`/auth/courses/${id}/hide`, { method: 'POST' });
+      await fetchWithAuth(`/auth/courses/${id}/hide`, { 
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider })
+      });
     } catch {
       fetchStats(true);
     }
   };
 
-  const handleUnhideCourse = async (id: string) => {
+  const handleUnhideCourse = async (id: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
     // В UI показуємо, що переміщуємо, і запускаємо фетч
@@ -324,35 +328,48 @@ function DashboardContent() {
     });
 
     try {
-      await fetchWithAuth(`/auth/courses/${id}/unhide`, { method: 'POST' });
-      fetchStats(true); // Робимо рефреш, оскільки тепер треба витягнути таски з гугла
+      await fetchWithAuth(`/auth/courses/${id}/unhide`, { 
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider })
+      });
+      fetchStats(true);
     } catch {
       fetchStats(true);
     }
   };
 
-  const handleHideTask = async (taskId: string) => {
+  const handleHideTask = async (taskId: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
-    // Оптимістичне оновлення UI (важко розрахувати статистику на льоту, тому робимо рефреш після успіху)
     try {
-      await fetchWithAuth(`/auth/tasks/${taskId}/hide`, { method: 'POST' });
+      await fetchWithAuth(`/auth/tasks/${taskId}/hide`, { 
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider })
+      });
       fetchStats(true);
     } catch {
       fetchStats();
     }
   };
 
-  const handleUnhideTask = async (taskId: string) => {
+  const handleUnhideTask = async (taskId: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
     try {
-      await fetchWithAuth(`/auth/tasks/${taskId}/unhide`, { method: 'POST' });
+      await fetchWithAuth(`/auth/tasks/${taskId}/unhide`, { 
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider })
+      });
       fetchStats(true);
     } catch {
       fetchStats();
     }
   };
+
+
 
   useEffect(() => {
     if (token) fetchStats();
@@ -558,9 +575,9 @@ function DashboardContent() {
                   <ErrorBoundary key={course.id}>
                     <CourseCard
                       course={course}
-                      onHide={handleHideCourse}
-                      onHideTask={handleHideTask}
-                      onUnhideTask={handleUnhideTask}
+                      onHide={(id) => handleHideCourse(id, course.provider)}
+                      onHideTask={(taskId) => handleHideTask(taskId, course.provider)}
+                      onUnhideTask={(taskId) => handleUnhideTask(taskId, course.provider)}
                     />
                   </ErrorBoundary>
                 ))}
@@ -581,8 +598,8 @@ function DashboardContent() {
                 {stats.hiddenCourses.map(c => (
                   <motion.div layout key={c.id} className="flex items-center gap-3 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm font-semibold text-gray-400 group/archived">
                     <span className="truncate max-w-[200px]">{c.name}</span>
-                    <button onClick={() => handleUnhideCourse(c.id)} className="p-1.5 hover:bg-white/10 rounded-md transition-colors" title="Повернути з архіву">
-                      <Eye className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
+                    <button onClick={() => handleUnhideCourse(c.id, c.provider)} className="p-1.5 hover:bg-white/10 rounded-md transition-colors" title="Повернути з архіву">
+                      <RotateCw className="w-4 h-4 text-white/30 group-hover/archived:text-white" />
                     </button>
                   </motion.div>
                 ))}

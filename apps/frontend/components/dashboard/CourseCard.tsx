@@ -12,10 +12,11 @@ export const CourseCard = ({
   onUnhideTask 
 }: { 
   course: Course, 
-  onHide: (id: string) => void,
-  onHideTask: (taskId: string) => void,
-  onUnhideTask: (taskId: string) => void 
+  onHide: (id: string, provider: string) => void,
+  onHideTask: (taskId: string, provider: string) => void,
+  onUnhideTask: (taskId: string, provider: string) => void 
 }) => {
+
   const [showModal, setShowModal] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   
@@ -41,9 +42,10 @@ export const CourseCard = ({
             <span className="text-xl sm:text-2xl font-black text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
               {course.progress}%
             </span>
-            <button onClick={() => onHide(course.id)} title="Сховати курс" className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/5 active:scale-95">
+            <button onClick={() => onHide(course.id, course.provider || 'GOOGLE')} title="Сховати курс" className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/5 active:scale-95">
               <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/40 hover:text-white" />
             </button>
+
 
           </div>
         </div>
@@ -93,12 +95,13 @@ export const CourseCard = ({
                     </div>
                 </a>
                 <button 
-                  onClick={() => onHideTask(task.id)}
+                  onClick={() => onHideTask(task.id, course.provider || 'GOOGLE')}
                   title="Приховати (неможливо здати)"
                   className="mt-0.5 opacity-0 group-hover/task-item:opacity-100 p-1 bg-red-500/10 hover:bg-red-500/20 rounded-md border border-red-500/10 transition-all"
                 >
                   <EyeOff className="w-3.5 h-3.5 text-red-500" />
                 </button>
+
               </div>
             ))
           ) : (
@@ -143,12 +146,13 @@ export const CourseCard = ({
                                 <div key={t.id} className="flex items-center justify-between p-2 bg-black/30 rounded-xl border border-white/5">
                                    <span className="text-[10px] text-gray-600 truncate flex-1 px-2">{t.title}</span>
                                    <button 
-                                      onClick={() => onUnhideTask(t.id)}
+                                      onClick={() => onUnhideTask(t.id, course.provider || 'GOOGLE')}
                                       className="p-1.5 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg text-blue-400"
                                       title="Відновити"
                                    >
                                       <RotateCw className="w-3 h-3" />
                                    </button>
+
                                 </div>
                             ))}
                         </motion.div>
