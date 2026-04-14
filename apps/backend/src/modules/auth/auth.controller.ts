@@ -228,13 +228,15 @@ export class AuthController {
   async hideCourse(
     @Headers('authorization') authHeader: string,
     @Param('id') courseId: string,
+    @Req() req: Request,
   ) {
     const appToken = authHeader?.split(' ')[1];
     if (!appToken) throw new UnauthorizedException('No token');
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    await this.usersService.hideCourse(user.id, courseId);
+    const { provider } = req.body as any;
+    await this.usersService.hideCourse(user.id, courseId, provider || 'GOOGLE');
     return { success: true };
   }
 
@@ -242,27 +244,33 @@ export class AuthController {
   async unhideCourse(
     @Headers('authorization') authHeader: string,
     @Param('id') courseId: string,
+    @Req() req: Request,
   ) {
     const appToken = authHeader?.split(' ')[1];
     if (!appToken) throw new UnauthorizedException('No token');
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    await this.usersService.unhideCourse(user.id, courseId);
+    const { provider } = req.body as any;
+    await this.usersService.unhideCourse(user.id, courseId, provider || 'GOOGLE');
     return { success: true };
   }
+
+
 
   @Post('tasks/:id/hide')
   async hideTask(
     @Headers('authorization') authHeader: string,
     @Param('id') taskId: string,
+    @Req() req: Request,
   ) {
     const appToken = authHeader?.split(' ')[1];
     if (!appToken) throw new UnauthorizedException('No token');
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    await this.usersService.hideTask(user.id, taskId);
+    const { provider } = req.body as any;
+    await this.usersService.hideTask(user.id, taskId, provider || 'GOOGLE');
     return { success: true };
   }
 
@@ -270,13 +278,16 @@ export class AuthController {
   async unhideTask(
     @Headers('authorization') authHeader: string,
     @Param('id') taskId: string,
+    @Req() req: Request,
   ) {
     const appToken = authHeader?.split(' ')[1];
     if (!appToken) throw new UnauthorizedException('No token');
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
-
-    await this.usersService.unhideTask(user.id, taskId);
+    
+    const { provider } = req.body as any;
+    await this.usersService.unhideTask(user.id, taskId, provider || 'GOOGLE');
     return { success: true };
   }
 }
+

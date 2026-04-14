@@ -98,6 +98,27 @@ export class CanvasProvider implements IEducationProvider {
         )
         .map((s) => String(s.assignment_id));
 
+      // Fetch specifically quiz submissions to avoid duplicates or missing completions
+      const quizSubmissionsRes = await axios.get<any[]>(
+        `${baseUrl}/api/v1/courses/${courseId}/quizzes/-/submissions?student_ids[]=self`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
+      );
+
+      const quizSubmissions = quizSubmissionsRes.data?.submissions || [];
+      quizSubmissions.forEach((s: any) => {
+        // Квіз вважається зданим, якщо він має оцінку (score !== null) або статус graded/complete
+        if (
+          s.workflow_state === 'complete' || 
+          s.workflow_state === 'graded' || 
+          s.score !== null
+        ) {
+          completedTaskIds.push(`quiz-${s.quiz_id}`);
+        }
+      });
+
+
       const tasks: ProviderTask[] = (assignmentsRes.data || []).map((a) => {
         let dueDateFull: Date | null = null;
         let dueDateStr: string | null = null;
@@ -140,6 +161,7 @@ export class CanvasProvider implements IEducationProvider {
       console.error(`Canvas getTasks error for course ${courseId}:`, error);
       return { tasks: [], completedTaskIds: [] };
     }
+
   }
 
   async getRecentSubmissions(
