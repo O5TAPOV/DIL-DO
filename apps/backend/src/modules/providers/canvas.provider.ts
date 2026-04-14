@@ -99,7 +99,8 @@ export class CanvasProvider implements IEducationProvider {
         .map((s) => String(s.assignment_id));
 
       // Fetch specifically quiz submissions to avoid duplicates or missing completions
-      const quizSubmissionsRes = await axios.get<any[]>(
+      const quizSubmissionsRes = await axios.get<any>(
+
         `${baseUrl}/api/v1/courses/${courseId}/quizzes/-/submissions?student_ids[]=self`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
