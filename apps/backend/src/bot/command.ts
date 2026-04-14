@@ -1,5 +1,7 @@
 import { Context, Telegraf, NarrowedContext, Markup } from 'telegraf';
 import { Update, CallbackQuery } from 'telegraf/types';
+import { messageToHtml } from './utils/html-utils';
+
 import { prisma } from '../prisma/prisma.client';
 import { NotificationsService } from './notifications/notifications.service';
 import { StatsService } from '../modules/users/stats.service';
@@ -49,9 +51,9 @@ const showBroadcastDelayMenu = async (ctx: Context, draftId: string) => {
   });
 
   const text =
-    `⏳ **Коли нагадати про розсилку?**\n\n` +
-    `Обрано час: **${timeStr}** (за Києвом)\n\n` +
-    `_Використовуйте кнопки нижче, щоб налаштувати точний час:_`;
+    `⏳ <b>Коли нагадати про розсилку?</b>\n\n` +
+    `Обрано час: <b>${timeStr}</b> (за Києвом)\n\n` +
+    `<i>Використовуйте кнопки нижче, щоб налаштувати точний час:</i>`;
 
   const keyboard = Markup.inlineKeyboard([
     [
@@ -74,16 +76,17 @@ const showBroadcastDelayMenu = async (ctx: Context, draftId: string) => {
   if (ctx.callbackQuery) {
     await ctx
       .editMessageText(text, {
-        parse_mode: 'Markdown',
+        parse_mode: 'HTML',
         ...keyboard,
       })
       .catch(() => {});
   } else {
     await ctx.reply(text, {
-      parse_mode: 'Markdown',
+      parse_mode: 'HTML',
       ...keyboard,
     });
   }
+
 };
 
 export const mainKeyboard = () => {
@@ -127,10 +130,10 @@ export const registerHandlers = (
     // --- ОНОВЛЕНИЙ БЛОК ПЕРЕВІРКИ ---
     if (!user || !user.accessToken) {
       return ctx.reply(
-        '🔧 **DIL-DO пройшов через технічне покращення!**\n\n' +
+        '🔧 <b>DIL-DO пройшов через технічне покращення!</b>\n\n' +
           'Щоб ми знову могли синхронізувати твої дедлайни з Classroom, потрібно оновити авторизацію. Це швидко, обіцяю! 👇',
         {
-          parse_mode: 'Markdown',
+          parse_mode: 'HTML',
           ...Markup.inlineKeyboard([
             [
               Markup.button.url(
@@ -142,6 +145,7 @@ export const registerHandlers = (
         },
       );
     }
+
     // -------------------------------
 
     await ctx.reply('🔄 Перевіряю Classroom...', mainKeyboard());
@@ -154,17 +158,18 @@ export const registerHandlers = (
     const donateUrl =
       process.env.DONATE_URL || 'https://send.monobank.ua/jar/ZYkgtJpsZ';
     await ctx.reply(
-      '🌟 **Твоя підтримка — це наше ОЗП!**\n\n' +
+      '🌟 <b>Твоя підтримка — це наше ОЗП!</b>\n\n' +
         'DIL-DO розвивається завдяки ентузіазму, а сервери коштують як чашка кави. Якщо бот допоміг тобі не вилетіти з уніку — ти знаєш, що робити! 😉\n\n' +
         '👇 Будемо вдячні за будь-який донат на нашу банку:',
       {
-        parse_mode: 'Markdown',
+        parse_mode: 'HTML',
         ...Markup.inlineKeyboard([
           [Markup.button.url('☕️ Закинути на каву (MonoBank)', donateUrl)],
         ]),
       },
     );
   });
+
 
   // --- КНОПКА ПРОПОЗИЦІЙ ---
   bot.hears(['Пропозиції 💡', /пропозиція/i, /feedback/i], async (ctx) => {
@@ -194,14 +199,15 @@ export const registerHandlers = (
 
     const remaining = 3 - feedbackCount;
     await ctx.reply(
-      `💡 **Маєш ідею? Кажи!**\n\n` +
+      `💡 <b>Маєш ідею? Кажи!</b>\n\n` +
         `Твоє наступне повідомлення буде переслане розробнику. Напиши все одним повідомленням.\n\n` +
-        `📢 **Важливо:** Не пиши дурниць, бо отримую бан у боті. У тебе залишилось **${remaining} спроби** на найближчі 2 години.`,
+        `📢 <b>Важливо:</b> Не пиши дурниць, бо отримую бан у боті. У тебе залишилось <b>${remaining} спроби</b> на найближчі 2 години.`,
       {
-        parse_mode: 'Markdown',
+        parse_mode: 'HTML',
         ...Markup.keyboard([['Скасувати ❌']]).resize(),
       },
     );
+
 
     (ctx as any).session = (ctx as any).session || {};
     (ctx as any).session.waitingForFeedback = true;
@@ -210,10 +216,10 @@ export const registerHandlers = (
   // --- КОМАНДА /connect ---
   bot.command('connect', async (ctx) => {
     await ctx.reply(
-      '🛰️ **Підключення нових платформ**\n\n' +
+      '🛰️ <b>Підключення нових платформ</b>\n\n' +
         'Оберіть систему, яку хочете додати до свого хабу:',
       {
-        parse_mode: 'Markdown',
+        parse_mode: 'HTML',
         ...Markup.inlineKeyboard([
           [
             Markup.button.callback(
@@ -226,6 +232,7 @@ export const registerHandlers = (
       },
     );
   });
+
 
 
   bot.hears('Скасувати ❌', async (ctx) => {
@@ -242,17 +249,32 @@ export const registerHandlers = (
       return ctx.reply('⚠️ Ця команда доступна тільки адміністратору.');
     }
 
-    const rawText = ctx.payload;
+    const message = ctx.message;
+    if (!message || !('text' in message)) return;
+
+    // Отримуємо частину тексту після "/draft" (з урахуванням можливих пробілів)
+    const match = ctx.match as string[];
+    const commandText = match[0]; // "/draft"
+    const commandLength = commandText.length + 1; // +1 для пробілу
+    
+    const rawText = message.text.substring(commandLength);
+    
     if (!rawText) {
       return ctx.reply(
-        '💡 **Як створити розсилку?**\n\n' +
-          'Напиши: `/draft Сайт: додав графіки. Бот: пофікшено баги.`\n\n' +
-          'Бот автоматично зробить це красивим пост-дайджестом.',
-        { parse_mode: 'Markdown' },
+        '💡 <b>Як створити розсилку?</b>\n\n' +
+          'Напиши: <code>/draft Сайт: додав графіки. Бот: пофікшено баги.</code>\n\n' +
+          'Бот автоматично зробить це красивим пост-дайджестом або збереже твоє форматування.',
+        { parse_mode: 'HTML' },
       );
     }
 
-    const beautified = broadcastService.prepareTemplate(rawText);
+    // Відфільтровуємо та зміщуємо офсети сутностей для пайлоаду
+    const payloadEntities = (message.entities || [])
+      .filter(e => e.offset >= commandLength)
+      .map(e => ({ ...e, offset: e.offset - commandLength }));
+
+    const htmlContent = messageToHtml(rawText, payloadEntities);
+    const beautified = broadcastService.prepareTemplate(htmlContent);
 
     // Зберігаємо чернетку в базу
     const draft = await prisma.broadcast.create({
@@ -260,13 +282,13 @@ export const registerHandlers = (
     });
 
     await ctx.reply(
-      '👀 **Ось так виглядатиме розсилка:**\n\n' +
+      '👀 <b>Ось так виглядатиме розсилка:</b>\n\n' +
         '----------------------------------\n' +
         beautified +
         '\n----------------------------------\n\n' +
         '🚀 Надіслати всім користувачам?',
       {
-        parse_mode: 'Markdown',
+        parse_mode: 'HTML',
         ...Markup.inlineKeyboard([
           [
             Markup.button.callback(
@@ -283,6 +305,7 @@ export const registerHandlers = (
       },
     );
   });
+
 
   // -- INLINE КНОПКИ (Callback Actions) --
 
@@ -337,8 +360,8 @@ export const registerHandlers = (
       );
     }
 
-    await ctx.editMessageText('🚀 **Починаю розсилку...**', {
-      parse_mode: 'Markdown',
+    await ctx.editMessageText('🚀 <b>Починаю розсилку...</b>', {
+      parse_mode: 'HTML',
     });
 
     const result = await broadcastService.sendToAll(draft.content);
@@ -349,12 +372,13 @@ export const registerHandlers = (
     });
 
     await ctx.reply(
-      `✅ **Розсилку завершено!**\n\n` +
+      `✅ <b>Розсилку завершено!</b>\n\n` +
         `📊 Результати:\n` +
         `• Успішно: ${result.successCount}\n` +
         `• Помилок: ${result.failCount}`,
-      { parse_mode: 'Markdown' },
+      { parse_mode: 'HTML' },
     );
+
   });
 
   bot.action(/^broadcast_cancel:(.+)$/, async (ctx) => {
@@ -431,9 +455,10 @@ export const registerHandlers = (
     });
 
     await ctx.editMessageText(
-      `✅ Окей! Нагадаю про цю розсилку сьогодні о **${timeStr}**.`,
-      { parse_mode: 'Markdown' },
+      `✅ Окей! Нагадаю про цю розсилку сьогодні о <b>${timeStr}</b>.`,
+      { parse_mode: 'HTML' },
     );
+
   });
 
   bot.action('broadcast_cancel_menu', async (ctx) => {
