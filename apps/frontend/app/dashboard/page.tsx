@@ -52,7 +52,9 @@ export interface Task {
   isOverdue: boolean;
   isToday: boolean;
   link: string;
+  provider?: string;
 }
+
 
 export interface Course {
   id: string;
@@ -63,7 +65,9 @@ export interface Course {
   progress: number;
   upcomingTasks: Task[];
   hiddenTasks: Task[];
+  provider?: string;
 }
+
 
 interface Achievement {
   id: string;
@@ -80,7 +84,8 @@ interface Stats {
   deadlines: number;
   efficiency: number;
   detailedCourses: Course[];
-  hiddenCourses?: { id: string; name: string }[];
+  hiddenCourses?: { id: string; name: string; provider?: string }[];
+
   gamification: {
     level: number;
     xp: number;
