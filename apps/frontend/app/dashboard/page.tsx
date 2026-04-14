@@ -38,6 +38,9 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CourseCard } from '@/components/dashboard/CourseCard';
 import { CustomSelect } from '@/components/dashboard/SortSelect';
 import { ConnectProviderModal } from '@/components/dashboard/ConnectProviderModal';
+import { CourseSearch } from '@/components/dashboard/CourseSearch';
+import { smartSearch } from '@/lib/search-utils';
+
 
 // --- Типізація даних ---
 export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-desc' | 'name';
@@ -188,6 +191,7 @@ function DashboardContent() {
   const [isTelegramLoading, setIsTelegramLoading] = useState(false);
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('priority');
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const urlToken = searchParams.get('token');
@@ -356,7 +360,16 @@ function DashboardContent() {
 
   const sortedCourses = useMemo(() => {
     if (!stats?.detailedCourses) return [];
-    return [...stats.detailedCourses].sort((a, b) => {
+    
+    // First, filter by search query
+    let filtered = [...stats.detailedCourses];
+    if (searchQuery) {
+      filtered = filtered.filter(course => 
+        smartSearch(searchQuery, [course.name, course.teacherName])
+      );
+    }
+
+    return filtered.sort((a, b) => {
       switch (sortBy) {
         case 'priority':
           const overdueA = a.upcomingTasks.filter(t => t.isOverdue).length;
@@ -371,7 +384,8 @@ function DashboardContent() {
         default: return 0;
       }
     });
-  }, [stats?.detailedCourses, sortBy]);
+  }, [stats?.detailedCourses, sortBy, searchQuery]);
+
 
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6 md:p-12">
@@ -532,7 +546,10 @@ function DashboardContent() {
                 </div>
                 <h2 className="text-3xl font-black tracking-tight uppercase">Дисципліни</h2>
               </div>
-              <CustomSelect value={sortBy} onChange={setSortBy} />
+              <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
+                <CourseSearch value={searchQuery} onChange={setSearchQuery} />
+                <CustomSelect value={sortBy} onChange={setSortBy} />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
