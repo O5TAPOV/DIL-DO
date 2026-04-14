@@ -5,31 +5,44 @@ export class BroadcastService {
   /**
    * Розбирає сирий текст адміна на красивий шаблон.
    * Очікує формат "Категорія: Текст. Категорія: Текст."
+   * Або просто розділені крапками тези.
    */
   public prepareTemplate(rawText: string): string {
-    const lines = rawText
-      .split('.')
+    // Розбиваємо по крапках, за якими йде пробіл або кінець рядка
+    // Але ігноруємо крапки всередині скорочень (напр. "P.S.")
+    const parts = rawText
+      .split(/(?<=\w)\.\s+(?=[А-ЯA-Z])|(?<=\w)\.\s*$/)
       .map((s) => s.trim())
       .filter(Boolean);
-    let beautified = '🚀 **DIL-DO Оновлення!**\n\n';
 
-    let hasContent = false;
-    lines.forEach((line) => {
-      if (line.includes(':')) {
-        const [category, ...descParts] = line.split(':');
+    let beautified = '🚀 **DIL-DO Оновлення!**\n\n';
+    let hasCategories = false;
+
+    parts.forEach((part) => {
+      if (part.includes(':')) {
+        const [category, ...descParts] = part.split(':');
         const desc = descParts.join(':').trim();
-        beautified += `**${category.trim()}:**\n• ${desc}\n\n`;
-        hasContent = true;
+        
+        // Видаляємо крапку в кінці, якщо вона там є після спліту
+        const cleanDesc = desc.replace(/\.$/, '');
+        
+        beautified += `**${category.trim()}:**\n• ${cleanDesc}\n\n`;
+        hasCategories = true;
+      } else {
+        // Якщо це просто речення без категорії
+        const cleanPart = part.replace(/\.$/, '');
+        beautified += `• ${cleanPart}\n\n`;
       }
     });
 
-    if (!hasContent) {
-      beautified += rawText;
+    if (!hasCategories && parts.length === 0) {
+      beautified += rawText + '\n\n';
     }
 
     beautified += '_Ви можете вимкнути ці сповіщення у своєму профілі 👤_';
     return beautified;
   }
+
 
   /**
    * Масова розсилка всім підписаним користувачам
