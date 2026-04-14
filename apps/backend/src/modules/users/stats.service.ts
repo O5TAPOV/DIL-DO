@@ -76,7 +76,8 @@ export class StatsService {
 
         const ignoredCourseIds = user.ignoredCourses
           .filter((ic) => ic.provider === account.provider)
-          .map((ic) => ic.id);
+          .map((ic) => ic.courseId);
+
 
         const ignoredTaskIds = user.ignoredTasks
           .filter((it) => it.provider === account.provider)

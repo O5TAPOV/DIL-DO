@@ -237,8 +237,13 @@ export class AuthController {
 
     const { provider } = req.body as any;
     await this.usersService.hideCourse(user.id, courseId, provider || 'GOOGLE');
+    
+    // Clear stats cache
+    this.statsCache.delete(user.id);
+    
     return { success: true };
   }
+
 
   @Post('courses/:id/unhide')
   async unhideCourse(
@@ -253,8 +258,13 @@ export class AuthController {
 
     const { provider } = req.body as any;
     await this.usersService.unhideCourse(user.id, courseId, provider || 'GOOGLE');
+    
+    // Clear stats cache
+    this.statsCache.delete(user.id);
+    
     return { success: true };
   }
+
 
 
 
@@ -271,8 +281,13 @@ export class AuthController {
 
     const { provider } = req.body as any;
     await this.usersService.hideTask(user.id, taskId, provider || 'GOOGLE');
+    
+    // Clear stats cache
+    this.statsCache.delete(user.id);
+    
     return { success: true };
   }
+
 
   @Post('tasks/:id/unhide')
   async unhideTask(
@@ -287,7 +302,12 @@ export class AuthController {
     
     const { provider } = req.body as any;
     await this.usersService.unhideTask(user.id, taskId, provider || 'GOOGLE');
+    
+    // Clear stats cache
+    this.statsCache.delete(user.id);
+    
     return { success: true };
   }
+
 }
 
