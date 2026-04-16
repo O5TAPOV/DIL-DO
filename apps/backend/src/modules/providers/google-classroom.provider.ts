@@ -24,27 +24,29 @@ export class GoogleClassroomProvider implements IEducationProvider {
         studentId: 'me',
       });
 
-      const courses = (response.data.courses || []) as classroom_v1.Schema$Course[];
-      
-      const coursesWithTeachers = await Promise.all(courses.map(async (c) => {
-        let teacherName: string | undefined;
-        try {
-          const teacherRes = await classroom.courses.teachers.get({ 
-            courseId: c.id!, 
-            userId: c.ownerId! 
-          });
-          teacherName = teacherRes.data.profile?.name?.fullName || undefined;
-        } catch (e) {
-          console.warn(`Could not fetch teacher for course ${c.id}:`, e);
-        }
+      const courses = response.data.courses || [];
 
-        return {
-          id: c.id!,
-          name: c.name || 'Без назви',
-          teacherName,
-          alternateLink: c.alternateLink || undefined,
-        };
-      }));
+      const coursesWithTeachers = await Promise.all(
+        courses.map(async (c) => {
+          let teacherName: string | undefined;
+          try {
+            const teacherRes = await classroom.courses.teachers.get({
+              courseId: c.id!,
+              userId: c.ownerId!,
+            });
+            teacherName = teacherRes.data.profile?.name?.fullName || undefined;
+          } catch (e) {
+            console.warn(`Could not fetch teacher for course ${c.id}:`, e);
+          }
+
+          return {
+            id: c.id!,
+            name: c.name || 'Без назви',
+            teacherName,
+            alternateLink: c.alternateLink || undefined,
+          };
+        }),
+      );
 
       return coursesWithTeachers;
     });
@@ -66,46 +68,48 @@ export class GoogleClassroomProvider implements IEducationProvider {
         }),
       ]);
 
-    const assignments = workRes.data.courseWork || [];
-    const submissions = subRes.data.studentSubmissions || [];
+      const assignments = workRes.data.courseWork || [];
+      const submissions = subRes.data.studentSubmissions || [];
 
-    const completedSubmissions = submissions
-      .filter((s) => s.state === 'TURNED_IN' || s.state === 'RETURNED')
-      .map((s) => ({
-        taskId: s.courseWorkId!,
-        submittedAt: s.updateTime ? new Date(s.updateTime) : undefined,
-      }));
+      const completedSubmissions = submissions
+        .filter((s) => s.state === 'TURNED_IN' || s.state === 'RETURNED')
+        .map((s) => ({
+          taskId: s.courseWorkId!,
+          submittedAt: s.updateTime ? new Date(s.updateTime) : undefined,
+        }));
 
-    const completedTaskIds = completedSubmissions.map(s => s.taskId);
+      const completedTaskIds = completedSubmissions.map((s) => s.taskId);
 
-    const tasks: ProviderTask[] = assignments.map((a) => {
-      let dueDateFull: Date | null = null;
-      let dueDateStr: string | null = null;
+      const tasks: ProviderTask[] = assignments.map((a) => {
+        let dueDateFull: Date | null = null;
+        let dueDateStr: string | null = null;
 
-      if (a.dueDate?.year) {
-        dueDateFull = new Date(
-          a.dueDate.year,
-          a.dueDate.month! - 1,
-          a.dueDate.day!,
-          a.dueTime?.hours || 23,
-          a.dueTime?.minutes || 59,
-        );
-        dueDateStr = `${a.dueDate.day}.${a.dueDate.month}`;
-      }
+        if (a.dueDate?.year) {
+          dueDateFull = new Date(
+            a.dueDate.year,
+            a.dueDate.month! - 1,
+            a.dueDate.day!,
+            a.dueTime?.hours || 23,
+            a.dueTime?.minutes || 59,
+          );
+          dueDateStr = `${a.dueDate.day}.${a.dueDate.month}`;
+        }
 
-      const submissionDate = completedSubmissions.find(s => s.taskId === a.id)?.submittedAt;
+        const submissionDate = completedSubmissions.find(
+          (s) => s.taskId === a.id,
+        )?.submittedAt;
 
-      return {
-        id: a.id!,
-        title: a.title || 'Без назви',
-        dueDate: dueDateStr,
-        dueDateFull,
-        alternateLink: a.alternateLink || '',
-        submittedAt: submissionDate,
-      };
-    });
+        return {
+          id: a.id!,
+          title: a.title || 'Без назви',
+          dueDate: dueDateStr,
+          dueDateFull,
+          alternateLink: a.alternateLink || '',
+          submittedAt: submissionDate,
+        };
+      });
 
-    return { tasks, completedTaskIds };
+      return { tasks, completedTaskIds };
     });
   }
 
@@ -114,38 +118,46 @@ export class GoogleClassroomProvider implements IEducationProvider {
   ): Promise<{ date: string; count: number }[]> {
     return this.executeWithRetry(credentials, async (auth) => {
       const classroom = google.classroom({ version: 'v1', auth });
-      const coursesRes = await classroom.courses.list({ courseStates: ['ACTIVE'], studentId: 'me' });
+      const coursesRes = await classroom.courses.list({
+        courseStates: ['ACTIVE'],
+        studentId: 'me',
+      });
       const courses = coursesRes.data.courses || [];
-      
+
       const activityMap: Record<string, number> = {};
       const thirtyTwoDaysAgo = new Date();
       thirtyTwoDaysAgo.setDate(thirtyTwoDaysAgo.getDate() - 32);
 
-      await Promise.all(courses.map(async (course) => {
-        const subRes = await classroom.courses.courseWork.studentSubmissions.list({
-          courseId: course.id!,
-          courseWorkId: '-',
-          userId: 'me',
-        });
+      await Promise.all(
+        courses.map(async (course) => {
+          const subRes =
+            await classroom.courses.courseWork.studentSubmissions.list({
+              courseId: course.id!,
+              courseWorkId: '-',
+              userId: 'me',
+            });
 
-        const submissions = subRes.data.studentSubmissions || [];
-        submissions.forEach(s => {
-          if ((s.state === 'TURNED_IN' || s.state === 'RETURNED') && s.updateTime) {
-            const date = new Date(s.updateTime);
-            if (date >= thirtyTwoDaysAgo) {
-              const dateStr = date.toISOString().split('T')[0];
-              activityMap[dateStr] = (activityMap[dateStr] || 0) + 1;
+          const submissions = subRes.data.studentSubmissions || [];
+          submissions.forEach((s) => {
+            if (
+              (s.state === 'TURNED_IN' || s.state === 'RETURNED') &&
+              s.updateTime
+            ) {
+              const date = new Date(s.updateTime);
+              if (date >= thirtyTwoDaysAgo) {
+                const dateStr = date.toISOString().split('T')[0];
+                activityMap[dateStr] = (activityMap[dateStr] || 0) + 1;
+              }
             }
-          }
-        });
-      }));
+          });
+        }),
+      );
 
       return Object.entries(activityMap)
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([date, count]) => ({ date, count }));
     });
   }
-
 
   private getAuth(credentials: ProviderCredentials) {
     const auth = new google.auth.OAuth2(
@@ -181,9 +193,11 @@ export class GoogleClassroomProvider implements IEducationProvider {
       // 401 Unauthorized - try to refresh token once
       if (!isRetry && error.code === 401 && credentials.refreshToken) {
         try {
-          console.log(`[Google] 401 detected, attempting manual token refresh...`);
+          console.log(
+            `[Google] 401 detected, attempting manual token refresh...`,
+          );
           const { credentials: newTokens } = await auth.refreshAccessToken();
-          
+
           // Notify caller about new tokens (StatsService will save them)
           if (this.onTokenUpdate) {
             await this.onTokenUpdate({

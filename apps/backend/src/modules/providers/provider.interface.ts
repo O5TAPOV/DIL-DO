@@ -8,7 +8,6 @@ export interface ProviderTask {
   submittedAt?: Date;
 }
 
-
 export interface ProviderCourse {
   id: string;
   name: string;
@@ -27,14 +26,14 @@ export interface ProviderCredentials {
 
 export interface IEducationProvider {
   id: string; // e.g., 'GOOGLE', 'CANVAS', 'JETIQ'
-  
+
   getCourses(credentials: ProviderCredentials): Promise<ProviderCourse[]>;
-  
+
   getTasks(
     courseId: string,
     credentials: ProviderCredentials,
   ): Promise<{ tasks: ProviderTask[]; completedTaskIds: string[] }>;
-  
+
   getRecentSubmissions(
     credentials: ProviderCredentials,
   ): Promise<{ date: string; count: number }[]>;

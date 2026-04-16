@@ -108,28 +108,28 @@ export const ConnectProviderModal = ({ isOpen, onClose, onSuccess }: ConnectProv
 
             <div className="bg-zinc-900 border border-white/10 rounded-[32px] overflow-hidden shadow-2xl">
               {/* Header */}
-              <div className="p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
-                <div className="flex items-center gap-4">
+              <div className="p-4 md:p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
+                <div className="flex items-center gap-3 md:gap-4">
                   {step !== 'select' && (
                     <button 
                       onClick={() => setStep('select')}
-                      className="p-2 hover:bg-white/5 rounded-full transition-colors text-gray-400 hover:text-white"
+                      className="p-1.5 md:p-2 hover:bg-white/5 rounded-full transition-colors text-gray-400 hover:text-white"
                       title="Назад до вибору"
                     >
-                      <ArrowLeft className="w-5 h-5" />
+                      <ArrowLeft className="w-4 h-4 md:w-5 md:h-5" />
                     </button>
                   )}
                   <div>
-                    <h2 className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-2">
-                      <Link2 className="w-5 h-5 text-blue-400" />
+                    <h2 className="text-lg md:text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-2">
+                      <Link2 className="w-4 h-4 md:w-5 md:h-5 text-blue-400" />
                       {step === 'select' 
-                        ? 'Підключити навчання' 
+                        ? 'Підключити' 
                         : step === 'suggestion' 
-                          ? 'Запропонувати платформу' 
-                          : `Налагодження ${selectedProvider?.name}`}
+                          ? 'Пропозиція' 
+                          : `${selectedProvider?.name}`}
                     </h2>
-                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-1">
-                      Multi-Provider Sync System
+                    <p className="text-[9px] md:text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-0.5 md:mt-1">
+                      Multi-Provider Sync
                     </p>
                   </div>
                 </div>
@@ -142,10 +142,10 @@ export const ConnectProviderModal = ({ isOpen, onClose, onSuccess }: ConnectProv
                 </button>
               </div>
 
-              <div className="p-8 max-h-[70vh] overflow-y-auto custom-scrollbar">
+              <div className="p-5 md:p-8 max-h-[70vh] overflow-y-auto custom-scrollbar">
 
                 {step === 'select' ? (
-                  <div className="space-y-4">
+                  <div className="space-y-3 md:space-y-4">
                     {PROVIDERS.map((p) => (
                       <button
                         key={p.id}
@@ -153,41 +153,41 @@ export const ConnectProviderModal = ({ isOpen, onClose, onSuccess }: ConnectProv
                           setSelectedProvider(p);
                           setStep('form');
                         }}
-                        className="w-full group p-6 bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 rounded-2xl flex items-center justify-between transition-all active:scale-[0.98]"
+                        className="w-full group p-4 md:p-6 bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 rounded-2xl flex items-center justify-between transition-all active:scale-[0.98]"
                       >
-                        <div className="flex items-center gap-4 text-left">
-                          <div className={`p-3 ${p.color} bg-opacity-20 rounded-xl group-hover:scale-110 transition-transform`}>
-                            <p.icon className={`w-6 h-6 ${p.color.replace('bg-', 'text-')}`} />
+                        <div className="flex items-center gap-3 md:gap-4 text-left">
+                          <div className={`p-2 md:p-3 ${p.color} bg-opacity-20 rounded-xl group-hover:scale-110 transition-transform`}>
+                            <p.icon className={`w-5 h-5 md:w-6 md:h-6 ${p.color.replace('bg-', 'text-')}`} />
                           </div>
                           <div>
-                            <p className="text-sm font-black text-white">{p.name}</p>
-                            <p className="text-xs font-medium text-gray-500">{p.description}</p>
+                            <p className="text-xs md:text-sm font-black text-white">{p.name}</p>
+                            <p className="text-[10px] md:text-xs font-medium text-gray-500">{p.description}</p>
                           </div>
                         </div>
-                        <ChevronRight className="w-5 h-5 text-gray-600 group-hover:text-white transition-colors" />
+                        <ChevronRight className="w-4 h-4 md:w-5 md:h-5 text-gray-600 group-hover:text-white transition-colors" />
                       </button>
                     ))}
 
                     <button
                       onClick={() => setStep('suggestion')}
-                      className="w-full group p-6 bg-blue-500/5 hover:bg-blue-500/10 border border-blue-500/10 rounded-2xl flex items-center justify-between transition-all active:scale-[0.98]"
+                      className="w-full group p-4 md:p-6 bg-blue-500/5 hover:bg-blue-500/10 border border-blue-500/10 rounded-2xl flex items-center justify-between transition-all active:scale-[0.98]"
                     >
-                      <div className="flex items-center gap-4 text-left">
-                        <div className="p-3 bg-blue-500/20 rounded-xl group-hover:scale-110 transition-transform">
-                          <MessageSquarePlus className="w-6 h-6 text-blue-400" />
+                      <div className="flex items-center gap-3 md:gap-4 text-left">
+                        <div className="p-2 md:p-3 bg-blue-500/20 rounded-xl group-hover:scale-110 transition-transform">
+                          <MessageSquarePlus className="w-5 h-5 md:w-6 md:h-6 text-blue-400" />
                         </div>
                         <div>
-                          <p className="text-sm font-black text-white italic">Запропонувати свою платформу</p>
-                          <p className="text-xs font-medium text-blue-400/60 font-bold uppercase tracking-wider">Вашої системи немає в списку?</p>
+                          <p className="text-xs md:text-sm font-black text-white italic">Запропонувати свою платформу</p>
+                          <p className="text-[10px] font-medium text-blue-400/60 font-bold uppercase tracking-wider">Вашої системи немає в списку?</p>
                         </div>
                       </div>
-                      <Sparkles className="w-5 h-5 text-blue-400 group-hover:animate-pulse" />
+                      <Sparkles className="w-4 h-4 md:w-5 md:h-5 text-blue-400 group-hover:animate-pulse" />
                     </button>
                     
-                    <div className="flex items-center gap-2 p-4 bg-blue-500/5 rounded-2xl border border-blue-500/10 mt-6">
-                      <ShieldCheck className="w-5 h-5 text-blue-400 shrink-0" />
-                      <p className="text-[10px] font-bold text-blue-400/80 leading-relaxed uppercase tracking-wider">
-                        Ваші дані шифруються за стандартом AES-256 та нікому не передаються.
+                    <div className="flex items-center gap-2 p-3 md:p-4 bg-blue-500/5 rounded-2xl border border-blue-500/10 mt-4 md:mt-6">
+                      <ShieldCheck className="w-4 h-4 md:w-5 md:h-5 text-blue-400 shrink-0" />
+                      <p className="text-[9px] md:text-[10px] font-bold text-blue-400/80 leading-relaxed uppercase tracking-wider">
+                        AES-256 Encryption Secured.
                       </p>
                     </div>
                   </div>
@@ -221,9 +221,9 @@ export const ConnectProviderModal = ({ isOpen, onClose, onSuccess }: ConnectProv
                         <div className="space-y-2">
                           <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Опишіть вашу платформу</label>
                           <textarea 
-                            rows={4}
-                            placeholder="Назва системи, посилання, які дані хотіли б бачити..."
-                            className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-4 text-sm text-white focus:border-blue-500/50 outline-none transition-all resize-none"
+                            rows={3}
+                            placeholder="Назва системи, посилання..."
+                            className="w-full bg-white/5 border border-white/10 rounded-xl md:rounded-2xl py-3 md:py-4 px-4 text-xs md:text-sm text-white focus:border-blue-500/50 outline-none transition-all resize-none"
                             value={suggestionText}
                             onChange={e => setSuggestionText(e.target.value)}
                           />
@@ -367,7 +367,7 @@ export const ConnectProviderModal = ({ isOpen, onClose, onSuccess }: ConnectProv
                           <input 
                             type="text"
                             placeholder="Ваш логін"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-sm text-white focus:border-blue-500/50 outline-none transition-all"
+                            className="w-full h-11 md:h-12 bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-xs md:text-sm text-white focus:border-blue-500/50 outline-none transition-all"
                             value={formData.login}
                             onChange={e => setFormData({ ...formData, login: e.target.value })}
                           />
@@ -377,7 +377,7 @@ export const ConnectProviderModal = ({ isOpen, onClose, onSuccess }: ConnectProv
                           <input 
                             type="password"
                             placeholder="••••••••"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-sm text-white focus:border-blue-500/50 outline-none transition-all"
+                            className="w-full h-11 md:h-12 bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-xs md:text-sm text-white focus:border-blue-500/50 outline-none transition-all"
                             value={formData.password}
                             onChange={e => setFormData({ ...formData, password: e.target.value })}
                           />

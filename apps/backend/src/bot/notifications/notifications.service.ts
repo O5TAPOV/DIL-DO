@@ -157,7 +157,7 @@ export class NotificationsService {
             const safeTaskTitle = this.escapeHTML(
               this.truncateText(task.title, 35),
             );
-            
+
             const overdueLabel = task.isOverdue ? ' <b>❗ ПРОСТРОЧЕНО</b>' : '';
             courseChunk += `${linePrefix}${branch} ${this.formatDeadlineEmoji(task)} | ${safeTaskTitle}${overdueLabel}\n`;
           });

@@ -22,9 +22,12 @@ export class StatsService {
         ignoredTasks: true,
         ignoredCourses: true,
         submissions: true,
+        manualCourses: {
+          include: { tasks: true },
+        },
+        pollAnswers: true,
       },
     });
-
 
     if (!user) {
       throw new UnauthorizedException('User not found');
@@ -38,15 +41,16 @@ export class StatsService {
       [];
     let totalAssignments = 0;
     let totalCompleted = 0;
+    let automatedCompleted = 0;
     let totalDeadlines = 0;
     const activityMap: Record<string, number> = {};
     const connectedAccounts: StatsData['connectedAccounts'] = [];
 
+    // 1. Провайдери (Автоматичні курси)
     for (const account of user.accounts) {
       try {
         const provider = this.providerFactory.getProvider(account.provider);
 
-        // Налаштовуємо колбек для оновлення токенів у БД
         provider.onTokenUpdate = async (tokens) => {
           this.logger.log(
             `Refreshing tokens for user ${userId}, provider ${account.provider}`,
@@ -78,7 +82,6 @@ export class StatsService {
           .filter((ic) => ic.provider === account.provider)
           .map((ic) => ic.courseId);
 
-
         const ignoredTaskIds = user.ignoredTasks
           .filter((it) => it.provider === account.provider)
           .map((it) => it.taskId);
@@ -104,41 +107,34 @@ export class StatsService {
             },
           );
 
-          // Логування нових здач для ачівок
+          // Логування здач
           for (const taskId of completedTaskIds) {
             const existingSubmission = user.submissions.find(
               (s) => s.taskId === taskId && s.provider === account.provider,
             );
-            
             const taskInfo = tasks.find((t) => t.id === taskId);
             const realSubmittedAt = taskInfo?.submittedAt || new Date();
 
             if (!existingSubmission) {
-              await this.prisma.submission.create({
-                data: {
-                  userId,
-                  taskId,
-                  provider: account.provider,
-                  dueDate: taskInfo?.dueDateFull || null,
-                  submittedAt: realSubmittedAt,
-                },
-              });
-            } else if (taskInfo?.submittedAt) {
-              // Якщо в базі крива дата (наприклад, просто час синхронізації), а провайдер дав точну — оновлюємо
-              const dbDate = new Date(existingSubmission.submittedAt).getTime();
-              const realDate = new Date(taskInfo.submittedAt).getTime();
-              
-              // Якщо різниця більше 1 години (щоб не смикати базу просто так)
-              if (Math.abs(dbDate - realDate) > 3600000) {
-                await this.prisma.submission.update({
-                  where: { id: existingSubmission.id },
-                  data: { submittedAt: taskInfo.submittedAt }
+              try {
+                await this.prisma.submission.create({
+                  data: {
+                    userId,
+                    taskId,
+                    provider: account.provider,
+                    dueDate: taskInfo?.dueDateFull || null,
+                    submittedAt: realSubmittedAt,
+                  },
                 });
+              } catch (e) {
+                // Ignore unique constraint errors or other DB hiccups here
+                // to not crash the whole stats aggregation.
+                this.logger.warn(
+                  `Could not create submission record for task ${taskId}: ${e.message}`,
+                );
               }
             }
           }
-
-
 
           const upcomingTasks: TaskDetail[] = [];
           const hiddenTasks: TaskDetail[] = [];
@@ -150,7 +146,6 @@ export class StatsService {
             if (isDone) return;
 
             const isIgnored = ignoredTaskIds.includes(task.id);
-
             let isToday = false;
             let isOverdue = false;
 
@@ -170,6 +165,7 @@ export class StatsService {
               isToday,
               link: task.alternateLink,
               provider: account.provider,
+              source: 'AUTOMATED',
             };
 
             if (isIgnored) {
@@ -180,9 +176,7 @@ export class StatsService {
             }
           });
 
-          // Simplified completion tracking (we need a better way to track historical submissions for all providers)
           const completedCount = completedTaskIds.length;
-
           detailedCourses.push({
             id: course.id,
             name: course.name,
@@ -199,10 +193,12 @@ export class StatsService {
             upcomingTasks,
             hiddenTasks,
             provider: account.provider,
+            source: 'AUTOMATED',
           });
 
           totalAssignments += visibleTasksCount + completedCount;
           totalCompleted += completedCount;
+          automatedCompleted += completedCount;
           totalDeadlines += courseDeadlines;
         }
 
@@ -213,10 +209,10 @@ export class StatsService {
         });
 
         recentSubmissions.forEach((sub) => {
-          activityMap[sub.date] = (activityMap[sub.date] || 0) + sub.count;
+          // Ми більше не покладаємось лише на provider.getRecentSubmissions для графіка,
+          // а використовуємо це лише як додаткове джерело, якщо потрібно.
         });
 
-        // Add to accounts status
         let daysLeft: number | null = null;
         if (account.expiresAt) {
           const expires = new Date(account.expiresAt);
@@ -228,23 +224,93 @@ export class StatsService {
           provider: account.provider,
           providerId: account.providerId,
           daysLeft,
-          isExpired: daysLeft === 0 && !!account.expiresAt
+          isExpired: daysLeft === 0 && !!account.expiresAt,
         });
-
       } catch (err: any) {
         this.logger.error(
-          `Error processing account ${account.provider} for user ${userId}:`,
+          `Error processing account ${account.provider}:`,
           err.message || err,
         );
-        
-        // Even if it failed, we show it in the list (maybe mark as error later)
         connectedAccounts.push({
           provider: account.provider,
           providerId: account.providerId,
           daysLeft: null,
-          isExpired: err.status === 401 || err.code === 401
+          isExpired: true,
         });
       }
+    }
+
+    // Ретельно перераховуємо активність з усіх submissions в БД (включаючи MANUAL)
+    const allSubmissions = await this.prisma.submission.findMany({
+      where: { userId },
+    });
+
+    allSubmissions.forEach((sub) => {
+      const date = sub.submittedAt.toISOString().split('T')[0];
+      activityMap[date] = (activityMap[date] || 0) + 1;
+    });
+
+    // 2. Ручні курси (Manual Courses)
+    for (const manual of user.manualCourses) {
+      const upcomingTasks: TaskDetail[] = [];
+      let manualCompleted = 0;
+      let manualDeadlines = 0;
+
+      manual.tasks.forEach((task) => {
+        if (task.isCompleted) {
+          manualCompleted++;
+          return;
+        }
+
+        let isToday = false;
+        let isOverdue = false;
+        let dueDateDisplay: string | null = null;
+
+        if (task.dueDate) {
+          const d = new Date(task.dueDate);
+          dueDateDisplay = d.toLocaleDateString('uk-UA', {
+            day: '2-digit',
+            month: '2-digit',
+          });
+          d.setHours(0, 0, 0, 0);
+          isToday = d.getTime() === today.getTime();
+          isOverdue = d.getTime() < today.getTime();
+          if (isToday) manualDeadlines++;
+        }
+
+        upcomingTasks.push({
+          id: task.id,
+          title: task.title,
+          description: task.description,
+          dueDate: dueDateDisplay,
+          isOverdue,
+          isToday,
+          link: task.link || '#',
+          source: 'MANUAL',
+        });
+      });
+
+      detailedCourses.push({
+        id: manual.id,
+        name: manual.name,
+        teacherName: manual.teacherName || 'Свій курс',
+        completed: manualCompleted,
+        total: upcomingTasks.length + manualCompleted,
+        progress:
+          upcomingTasks.length + manualCompleted > 0
+            ? Math.round(
+                (manualCompleted / (upcomingTasks.length + manualCompleted)) *
+                  100,
+              )
+            : 0,
+        upcomingTasks,
+        hiddenTasks: [],
+        source: 'MANUAL',
+      });
+
+      totalAssignments += upcomingTasks.length + manualCompleted;
+      totalCompleted += manualCompleted;
+      totalDeadlines += manualDeadlines;
     }
 
     const activityHistory = Object.entries(activityMap)
@@ -254,27 +320,49 @@ export class StatsService {
         count,
       }));
 
-    // --- Gamification Logic ---
-    const xp = this.gamificationService.calculateXP(totalCompleted);
-    const level = this.gamificationService.calculateLevel(xp);
-    const nextLevelExperience =
-      this.gamificationService.calculateNextLevelXP(level);
-    const rank = this.gamificationService.getRank(level);
-    const streak = this.gamificationService.calculateStreak(activityHistory);
-
-    // Calculate achievements
-    const achievements = this.gamificationService.getAchievements({
+    // 3. Гейміфікація та Ачівки
+    const unlockedFromStats = this.gamificationService.getAchievements({
       totalCompleted,
       totalAssignments,
-      level,
-      streak,
+      level: 0, // Тимчасово для розрахунку
+      streak: 0,
       ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
       activityHistory,
       detailedCourses,
       submissions: user.submissions,
+      unlockedAchievementIds: user.unlockedAchievementIds,
+      pollVotesCount: user.pollAnswers.length,
     });
 
+    // Визначаємо стрік та інші параметри з урахуванням ачівок
+    const streak = this.gamificationService.calculateStreak(activityHistory);
+    const xp = this.gamificationService.calculateXP(
+      automatedCompleted,
+      unlockedFromStats,
+    );
+    const level = this.gamificationService.calculateLevel(xp);
+    const rank = this.gamificationService.getRank(level);
+    const nextLevelExperience =
+      this.gamificationService.calculateNextLevelXP(level);
 
+    // Персистентність ачівок: зберігаємо нові в базу
+    const newUnlockedIds = unlockedFromStats
+      .filter((a) => a.unlocked && !user.unlockedAchievementIds.includes(a.id))
+      .map((a) => a.id);
+
+    if (newUnlockedIds.length > 0) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          unlockedAchievementIds: {
+            push: newUnlockedIds,
+          },
+        },
+      });
+      this.logger.log(
+        `Unlocked ${newUnlockedIds.length} new achievements for user ${userId}`,
+      );
+    }
 
     return {
       courses: detailedCourses.length,
@@ -294,8 +382,9 @@ export class StatsService {
         totalCompleted,
       },
       activityHistory,
-      achievements,
+      achievements: unlockedFromStats,
       connectedAccounts,
+      submissions: user.submissions,
     };
   }
 }

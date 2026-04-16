@@ -135,29 +135,50 @@ export const launchBot = (app: INestApplication) => {
         });
 
         if (user) {
-          // Зберігаємо в базу
+          // Якщо це відповідь на опитування (Custom Variant)
+          if (session.pollId) {
+            await prisma.pollAnswer
+              .create({
+                data: {
+                  userId: user.id,
+                  broadcastId: session.pollId,
+                  answer: `[СВІЙ ВАРІАНТ]: ${text}`,
+                },
+              })
+              .catch(() => {}); // Ігноруємо якщо вже проголосував іншим способом
+          }
+
+          // У будь-якому випадку зберігаємо в базу як фідбек для розробника
           await prisma.feedback.create({
             data: {
               userId: user.id,
-              text,
+              text: session.pollId
+                ? `[Опитування #${session.pollId.slice(0, 4)}] ${text}`
+                : text,
             },
           });
 
           // Пересилаємо адміну/в чат
           const feedbackChatId = process.env.FEEDBACK_CHAT_ID;
           if (feedbackChatId) {
+            const prefix = session.pollId
+              ? `📊 **Відповідь на опитування #${session.pollId.slice(0, 4)}**\n`
+              : `💡 **Нова пропозиція!**\n`;
             const info =
-              `💡 **Нова пропозиція!**\n\n` +
+              prefix +
               `👤 Від: ${user.name || 'Анонім'} (@${ctx.from.username || '-'}) \n` +
               `📝 Текст: ${text}`;
             await ctx.telegram.sendMessage(feedbackChatId, info);
           }
 
+          const responseText = session.pollId
+            ? '✅ Твій варіант зараховано як голос в опитуванні! +20 XP ⚡️'
+            : '✅ Дякуємо! Ваша ідея передана розробнику. Ми обовʼязково її розглянемо!';
+
           session.waitingForFeedback = false;
-          return await ctx.reply(
-            '✅ Дякуємо! Ваша ідея передана розробнику. Ми обовʼязково її розглянемо!',
-            mainKeyboard(),
-          );
+          session.pollId = null;
+
+          return await ctx.reply(responseText, mainKeyboard());
         }
       } catch (error) {
         console.error('Помилка фідбеку:', error);

@@ -4,7 +4,10 @@ import { MessageEntity } from 'telegraf/types';
  * Перетворює текст повідомлення з Telegram-сутностями (entities) у HTML рядок.
  * Вирішує проблему з UTF-16 сурогатними парами (емодзі), які зсувають офсети.
  */
-export function messageToHtml(text: string, entities: MessageEntity[] = []): string {
+export function messageToHtml(
+  text: string,
+  entities: MessageEntity[] = [],
+): string {
   if (!entities.length) return escapeHtml(text).replace(/\n/g, '<br/>');
 
   let result = '';
@@ -22,7 +25,10 @@ export function messageToHtml(text: string, entities: MessageEntity[] = []): str
       result += escapeHtml(utf16Text.substring(offset, entity.offset));
     }
 
-    const entityText = utf16Text.substring(entity.offset, entity.offset + entity.length);
+    const entityText = utf16Text.substring(
+      entity.offset,
+      entity.offset + entity.length,
+    );
     const escapedEntityText = escapeHtml(entityText);
 
     switch (entity.type) {
@@ -63,7 +69,7 @@ export function messageToHtml(text: string, entities: MessageEntity[] = []): str
     result += escapeHtml(utf16Text.substring(offset));
   }
 
-  // Telegram HTML parse mode підтримує звичайні переноси \n, 
+  // Telegram HTML parse mode підтримує звичайні переноси \n,
   // тому ми не замінюємо їх на <br/> якщо використовуємо HTML режим.
   return result;
 }

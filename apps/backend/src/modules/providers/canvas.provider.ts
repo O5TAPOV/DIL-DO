@@ -35,7 +35,9 @@ interface CanvasQuiz {
 export class CanvasProvider implements IEducationProvider {
   id = 'CANVAS';
 
-  async getCourses(credentials: ProviderCredentials): Promise<ProviderCourse[]> {
+  async getCourses(
+    credentials: ProviderCredentials,
+  ): Promise<ProviderCourse[]> {
     const { instanceUrl, accessToken } = credentials;
     const baseUrl = instanceUrl || 'https://canvas.instructure.com';
     try {
@@ -110,21 +112,22 @@ export class CanvasProvider implements IEducationProvider {
         );
         quizSubmissions = quizSubmissionsRes.data?.submissions || [];
       } catch (e) {
-        console.warn(`Canvas quiz submissions fetch failed for course ${courseId}:`, e.message);
+        console.warn(
+          `Canvas quiz submissions fetch failed for course ${courseId}:`,
+          e.message,
+        );
       }
 
       quizSubmissions.forEach((s: any) => {
-
         // Квіз вважається зданим, якщо він має оцінку (score !== null) або статус graded/complete
         if (
-          s.workflow_state === 'complete' || 
-          s.workflow_state === 'graded' || 
+          s.workflow_state === 'complete' ||
+          s.workflow_state === 'graded' ||
           s.score !== null
         ) {
           completedTaskIds.push(`quiz-${s.quiz_id}`);
         }
       });
-
 
       const tasks: ProviderTask[] = (assignmentsRes.data || []).map((a) => {
         let dueDateFull: Date | null = null;
@@ -168,7 +171,6 @@ export class CanvasProvider implements IEducationProvider {
       console.error(`Canvas getTasks error for course ${courseId}:`, error);
       return { tasks: [], completedTaskIds: [] };
     }
-
   }
 
   async getRecentSubmissions(

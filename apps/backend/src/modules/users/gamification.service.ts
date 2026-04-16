@@ -3,8 +3,23 @@ import { Achievement, TaskDetail } from './types';
 
 @Injectable()
 export class GamificationService {
-  calculateXP(totalCompleted: number): number {
-    return totalCompleted * 50;
+  private readonly RARITY_XP: Record<string, number> = {
+    common: 50,
+    rare: 100,
+    epic: 250,
+    legendary: 500,
+  };
+
+  calculateXP(
+    automatedCompleted: number,
+    unlockedAchievements: Achievement[],
+  ): number {
+    const baseXP = automatedCompleted * 50;
+    const achievementXP = unlockedAchievements
+      .filter((a) => a.unlocked)
+      .reduce((acc, a) => acc + (a.xpReward || 0), 0);
+
+    return baseXP + achievementXP;
   }
 
   calculateLevel(xp: number): number {
@@ -77,6 +92,7 @@ export class GamificationService {
     detailedCourses: any[];
     submissions?: { submittedAt: Date; dueDate: Date | null }[];
     unlockedAchievementIds?: string[];
+    pollVotesCount?: number;
   }): Achievement[] {
     const {
       totalCompleted,
@@ -88,11 +104,16 @@ export class GamificationService {
       detailedCourses,
       submissions = [],
       unlockedAchievementIds = [],
+      pollVotesCount = 0,
     } = stats;
 
-    const efficiency = totalAssignments > 0 ? Math.round((totalCompleted / totalAssignments) * 100) : 0;
-    const totalOverdue = detailedCourses.reduce((acc, c) => 
-      acc + c.upcomingTasks.filter((t: any) => t.isOverdue).length, 0
+    const efficiency =
+      totalAssignments > 0
+        ? Math.round((totalCompleted / totalAssignments) * 100)
+        : 0;
+    const totalOverdue = detailedCourses.reduce(
+      (acc, c) => acc + c.upcomingTasks.filter((t: any) => t.isOverdue).length,
+      0,
     );
 
     const achievements: Achievement[] = [
@@ -104,47 +125,58 @@ export class GamificationService {
         icon: '🩸',
         rarity: 'common',
         reference: 'Mortal Kombat / CS 1.6',
+        xpReward: this.RARITY_XP['common'],
       },
       {
         id: 'gas_gas_gas',
         title: 'GAS GAS GAS',
-        description: 'Здано 3 або більше робіт за один день. Eurobeat інтенсифікується!',
+        description:
+          'Здано 3 або більше робіт за один день. Eurobeat інтенсифікується!',
         unlocked: activityHistory.some((a) => a.count >= 3),
         icon: '🏎️',
         rarity: 'rare',
         reference: 'Initial D',
+        xpReward: this.RARITY_XP['rare'],
       },
       {
         id: 'nanomachines_son',
         title: 'Nanomachines, son!',
-        description: 'Досягнуто 5 рівня. Твердість освіти зростає у відповідь на фізичну травму!',
+        description:
+          'Досягнуто 5 рівня. Твердість освіти зростає у відповідь на фізичну травму!',
         unlocked: level >= 5,
         icon: '🦾',
         rarity: 'rare',
         reference: 'Metal Gear Rising',
+        xpReward: this.RARITY_XP['rare'],
       },
       {
         id: 'bankai',
         title: 'BANKAI!',
-        description: 'Досягнуто 10 рівня. Ваша заліковка вивільнила свою справжню форму.',
+        description:
+          'Досягнуто 10 рівня. Ваша заліковка вивільнила свою справжню форму.',
         unlocked: level >= 10,
         icon: '⚔️',
         rarity: 'epic',
         reference: 'Bleach',
+        xpReward: this.RARITY_XP['epic'],
       },
       {
         id: 'rules_of_nature',
         title: 'Rules of Nature!',
-        description: 'Здано роботу менш ніж за 1 годину до дедлайну. AND THEY RUN WHEN THE SUN COMES UP!',
-        unlocked: submissions.some(s => {
+        description:
+          'Здано роботу менш ніж за 1 годину до дедлайну. AND THEY RUN WHEN THE SUN COMES UP!',
+        unlocked: submissions.some((s) => {
           if (!s.dueDate) return false;
-          const diff = (new Date(s.dueDate).getTime() - new Date(s.submittedAt).getTime());
+          const diff =
+            new Date(s.dueDate).getTime() - new Date(s.submittedAt).getTime();
           return diff > 0 && diff < 3600000;
         }),
         icon: '⚙️',
         rarity: 'legendary',
         reference: 'Metal Gear Rising',
+        xpReward: this.RARITY_XP['legendary'],
       },
+
       {
         id: 'yare_yare',
         title: 'Yare Yare Daze',
@@ -153,6 +185,7 @@ export class GamificationService {
         icon: '🧢',
         rarity: 'common',
         reference: "JoJo's Bizarre Adventure",
+        xpReward: this.RARITY_XP['common'],
       },
       {
         id: 'solid_snake',
@@ -162,29 +195,36 @@ export class GamificationService {
         icon: '🐍',
         rarity: 'legendary',
         reference: 'Metal Gear Solid',
+        xpReward: this.RARITY_XP['legendary'],
       },
+
       {
         id: 'omae_wa_mou',
         title: 'Omae Wa Mou Shindeiru',
         description: 'Здано роботу, яка була прострочена на 7+ днів. Нані?!',
-        unlocked: submissions.some(s => {
+        unlocked: submissions.some((s) => {
           if (!s.dueDate) return false;
-          const diff = (new Date(s.submittedAt).getTime() - new Date(s.dueDate).getTime());
+          const diff =
+            new Date(s.submittedAt).getTime() - new Date(s.dueDate).getTime();
           return diff > 7 * 24 * 3600000;
         }),
         icon: '✨',
         rarity: 'rare',
         reference: 'Hokuto No Ken',
+        xpReward: this.RARITY_XP['rare'],
       },
       {
         id: 'nier_automata',
         title: 'Weight of the World',
-        description: 'Мати більше 15 активних завдань одночасно. Світ тисне на плечі.',
-        unlocked: (totalAssignments - totalCompleted) >= 15,
+        description:
+          'Мати більше 15 активних завдань одночасно. Світ тисне на плечі.',
+        unlocked: totalAssignments - totalCompleted >= 15,
         icon: '🤖',
         rarity: 'rare',
         reference: 'Nier: Automata',
+        xpReward: this.RARITY_XP['rare'],
       },
+
       {
         id: 'to_be_continued',
         title: 'To Be Continued...',
@@ -193,19 +233,23 @@ export class GamificationService {
         icon: '➡️',
         rarity: 'common',
         reference: "JoJo's Bizarre Adventure",
+        xpReward: this.RARITY_XP['common'],
       },
+
       // --- НОВІ МЕМНІ АЧІВКИ ---
       {
         id: 'fnaf_6am',
         title: '6 AM',
-        description: 'Здати завдання між 05:00 та 07:00 ранку. Ви пережили цю ніч!',
-        unlocked: submissions.some(s => {
+        description:
+          'Здати завдання між 05:00 та 07:00 ранку. Ви пережили цю ніч!',
+        unlocked: submissions.some((s) => {
           const hours = new Date(s.submittedAt).getHours();
           return hours >= 5 && hours < 7;
         }),
         icon: '🐻',
         rarity: 'epic',
-        reference: 'Five Nights at Freddy\'s',
+        reference: "Five Nights at Freddy's",
+        xpReward: this.RARITY_XP['epic'],
       },
       {
         id: 'minecraft_diamonds',
@@ -215,15 +259,18 @@ export class GamificationService {
         icon: '💎',
         rarity: 'legendary',
         reference: 'Minecraft',
+        xpReward: this.RARITY_XP['legendary'],
       },
       {
         id: 'doing_my_part',
         title: "I'm doing my part!",
-        description: 'Сумарно здати 50 завдань через DIL-DO. Громадянство гарантовано!',
+        description:
+          'Сумарно здати 50 завдань через DIL-DO. Громадянство гарантовано!',
         unlocked: totalCompleted >= 50,
         icon: '🎖️',
         rarity: 'epic',
         reference: 'Starship Troopers',
+        xpReward: this.RARITY_XP['epic'],
       },
       {
         id: 'stonks',
@@ -233,6 +280,7 @@ export class GamificationService {
         icon: '📈',
         rarity: 'rare',
         reference: 'Stonks Meme',
+        xpReward: this.RARITY_XP['rare'],
       },
       {
         id: 'you_died',
@@ -242,10 +290,21 @@ export class GamificationService {
         icon: '💀',
         rarity: 'common',
         reference: 'Dark Souls',
+        xpReward: this.RARITY_XP['common'],
+      },
+      {
+        id: 'voice_of_community',
+        title: 'Голос Громади',
+        description: 'Участь у житті DIL-DO – проголосовано в опитуванні.',
+        unlocked: pollVotesCount >= 1,
+
+        icon: '🗳️',
+        rarity: 'rare',
+        reference: 'Democracy!',
+        xpReward: this.RARITY_XP['rare'],
       },
     ];
 
     return achievements;
   }
-
 }

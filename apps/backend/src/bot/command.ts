@@ -86,7 +86,6 @@ const showBroadcastDelayMenu = async (ctx: Context, draftId: string) => {
       ...keyboard,
     });
   }
-
 };
 
 export const mainKeyboard = () => {
@@ -103,8 +102,69 @@ export const registerHandlers = (
 ) => {
   // -- ТЕКСТОВІ КОМАНДИ (Нижня клавіатура) --
 
+  const ADMIN_ID = process.env.ADMIN_TELEGRAM_ID || '666793447';
+
+  // --- КОМАНДИ АДМІНІСТРАТОРА (Мають найвищий пріоритет) ---
+
+
+  bot.command('draft', async (ctx) => {
+    if (ctx.from?.id.toString() !== ADMIN_ID) {
+      return ctx.reply('⚠️ Ця команда доступна тільки адміністратору.');
+    }
+
+    const message = ctx.message;
+    if (!message || !('text' in message)) return;
+
+    // Регулярка для розбору: /draft v1.2.0 [Назва] Текст (тепер підтримує букви у версії)
+    const match = message.text.match(/^\/draft\s+(v[a-zA-Z\d\.]+)?\s*(\[(.+?)\])?\s*([\s\S]*)$/i);
+
+    if (!match || (!match[1] && !match[3] && !match[4])) {
+      return ctx.reply(
+        '💡 <b>Як створити розсилку v2.0?</b>\n\n' +
+          'Напиши: <code>/draft v1.0.0 [Назва] Текст новини...</code>\n\n' +
+          '• Версія та назва опціональні.',
+        { parse_mode: 'HTML' },
+      );
+    }
+
+    const version = match[1];
+    const title = match[3];
+    const rawContent = match[4]?.trim();
+
+    if (!rawContent) return ctx.reply('❌ Текст новини не може бути порожнім.');
+
+    const prefixLength = message.text.indexOf(rawContent);
+    const payloadEntities = (message.entities || [])
+      .filter((e) => e.offset >= prefixLength)
+      .map((e) => ({ ...e, offset: e.offset - prefixLength }));
+
+    const htmlContent = messageToHtml(rawContent, payloadEntities);
+
+    // Створюємо прев'ю з повним оформленням для адміна
+    const beautifiedPreview = broadcastService.prepareTemplate(htmlContent, {
+      version,
+      title,
+      showFooter: true,
+    });
+
+    const draft = await prisma.broadcast.create({
+      data: {
+        content: htmlContent, // Зберігаємо ЧИСТИЙ контент в базу
+        status: 'DRAFT',
+        version,
+        title,
+      },
+    });
+
+    await broadcastService.sendPreview(draft.id, beautifiedPreview);
+
+    await ctx.reply('✅ Чернетку створено. Перевір адмін-чат для підтвердження.');
+  });
+
+  // -- ТЕКСТОВІ КОМАНДИ (Нижня клавіатура) --
+
   // Обробка натискання на "Мій профіль 👤"
-  bot.hears(['Мій профіль 👤', /профіль/i], async (ctx) => {
+  bot.hears(['Мій профіль 👤', /^Мій профіль/i, /^профіль$/i], async (ctx) => {
     try {
       await showProfile(ctx);
     } catch (error) {
@@ -114,8 +174,8 @@ export const registerHandlers = (
   });
 
   // Обробка натискання на "Оновити хвости 🔄"
-  // Обробка натискання на "Оновити хвости 🔄"
-  bot.hears(['Оновити хвости 🔄', /хвости/i, /update/i], async (ctx) => {
+  bot.hears(['Оновити хвости 🔄', /^Оновити хвости/i, /^хвости$/i, /^update$/i], async (ctx) => {
+
     const telegramId = ctx.from.id.toString();
 
     // Перевірка на спам
@@ -127,7 +187,6 @@ export const registerHandlers = (
       where: { telegramId: BigInt(telegramId) },
     });
 
-    // --- ОНОВЛЕНИЙ БЛОК ПЕРЕВІРКИ ---
     if (!user || !user.accessToken) {
       return ctx.reply(
         '🔧 <b>DIL-DO пройшов через технічне покращення!</b>\n\n' +
@@ -146,10 +205,7 @@ export const registerHandlers = (
       );
     }
 
-    // -------------------------------
-
     await ctx.reply('🔄 Перевіряю Classroom...', mainKeyboard());
-
     await notificationsService.sendTasksUpdate(user.id, telegramId, true);
   });
 
@@ -170,7 +226,6 @@ export const registerHandlers = (
     );
   });
 
-
   // --- КНОПКА ПРОПОЗИЦІЙ ---
   bot.hears(['Пропозиції 💡', /пропозиція/i, /feedback/i], async (ctx) => {
     const telegramId = ctx.from.id.toString();
@@ -181,7 +236,6 @@ export const registerHandlers = (
 
     if (!user) return ctx.reply('⚠️ Спочатку авторизуйся (/start).');
 
-    // Рахуємо кількість фідбеків за останні 2 години
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
     const feedbackCount = await prisma.feedback.count({
       where: {
@@ -200,14 +254,13 @@ export const registerHandlers = (
     const remaining = 3 - feedbackCount;
     await ctx.reply(
       `💡 <b>Маєш ідею? Кажи!</b>\n\n` +
-        `Твоє наступне повідомлення буде переслане розробнику. Напиши все одним повідомленням.\n\n` +
-        `📢 <b>Важливо:</b> Не пиши дурниць, бо отримую бан у боті. У тебе залишилось <b>${remaining} спроби</b> на найближчі 2 години.`,
+        `Твоє наступне повідомлення буде переслане розробнику.\n\n` +
+        `📢 <b>Важливо:</b> Не пиши дурниць. У тебе залишилось <b>${remaining} спроби</b> на найближчі 2 години.`,
       {
         parse_mode: 'HTML',
         ...Markup.keyboard([['Скасувати ❌']]).resize(),
       },
     );
-
 
     (ctx as any).session = (ctx as any).session || {};
     (ctx as any).session.waitingForFeedback = true;
@@ -233,91 +286,21 @@ export const registerHandlers = (
     );
   });
 
-
-
-  bot.hears('Скасувати ❌', async (ctx) => {
+  bot.hears(/^Скасувати ❌$/i, async (ctx) => {
     (ctx as any).session = (ctx as any).session || {};
     (ctx as any).session.waitingForFeedback = false;
     await ctx.reply('Дія скасована.', mainKeyboard());
   });
 
-  const ADMIN_ID = process.env.ADMIN_TELEGRAM_ID || '666793447';
-
-  // --- КОМАНДА /draft (Тільки для Адміна) ---
-  bot.command('draft', async (ctx) => {
-    if (ctx.from?.id.toString() !== ADMIN_ID) {
-      return ctx.reply('⚠️ Ця команда доступна тільки адміністратору.');
-    }
-
-    const message = ctx.message;
-    if (!message || !('text' in message)) return;
-
-    // Отримуємо частину тексту після "/draft" (з урахуванням можливих пробілів)
-    const match = ctx.match as string[];
-    const commandText = match[0]; // "/draft"
-    const commandLength = commandText.length + 1; // +1 для пробілу
-    
-    const rawText = message.text.substring(commandLength);
-    
-    if (!rawText) {
-      return ctx.reply(
-        '💡 <b>Як створити розсилку?</b>\n\n' +
-          'Напиши: <code>/draft Сайт: додав графіки. Бот: пофікшено баги.</code>\n\n' +
-          'Бот автоматично зробить це красивим пост-дайджестом або збереже твоє форматування.',
-        { parse_mode: 'HTML' },
-      );
-    }
-
-    // Відфільтровуємо та зміщуємо офсети сутностей для пайлоаду
-    const payloadEntities = (message.entities || [])
-      .filter(e => e.offset >= commandLength)
-      .map(e => ({ ...e, offset: e.offset - commandLength }));
-
-    const htmlContent = messageToHtml(rawText, payloadEntities);
-    const beautified = broadcastService.prepareTemplate(htmlContent);
-
-    // Зберігаємо чернетку в базу
-    const draft = await prisma.broadcast.create({
-      data: { content: beautified, status: 'DRAFT' },
-    });
-
-    await ctx.reply(
-      '👀 <b>Ось так виглядатиме розсилка:</b>\n\n' +
-        '----------------------------------\n' +
-        beautified +
-        '\n----------------------------------\n\n' +
-        '🚀 Надіслати всім користувачам?',
-      {
-        parse_mode: 'HTML',
-        ...Markup.inlineKeyboard([
-          [
-            Markup.button.callback(
-              '✅ Так, вогонь!',
-              `broadcast_confirm:${draft.id}`,
-            ),
-            Markup.button.callback(
-              '❌ Ні, видали',
-              `broadcast_cancel:${draft.id}`,
-            ),
-          ],
-          [Markup.button.callback('⏳ Нагадай пізніше', 'broadcast_later')],
-        ]),
-      },
-    );
-  });
-
-
   // -- INLINE КНОПКИ (Callback Actions) --
 
-  // Перемикання часу в профілі
   bot.action(/^time_shift:(-?\d+)$/, async (ctx) => {
     const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
     const shift = parseInt(mCtx.match[1], 10);
     await handleTimeShift(ctx, shift);
-    await mCtx.answerCbQuery().catch(() => {}); // catch, щоб не падало, якщо запит застарів
+    await mCtx.answerCbQuery().catch(() => {});
   });
 
-  // Перемикання новин
   bot.action('enable_updates', async (ctx) => {
     await handleToggleUpdates(ctx, true);
   });
@@ -326,19 +309,16 @@ export const registerHandlers = (
     await handleToggleUpdates(ctx, false);
   });
 
-  // Відкриття списку курсів для ігнору
   bot.action('manage_ignore', async (ctx) => {
     await showCoursesList(ctx, 0);
     await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 
-  // Очищення всього ігнор-листа
   bot.action('clear_ignore', async (ctx) => {
     await clearIgnoreList(ctx);
     await (ctx as CallbackCtx).answerCbQuery('Список очищено!').catch(() => {});
   });
 
-  // Навігація по сторінках курсів
   bot.action(/^ig_clist:(\d+)$/, async (ctx) => {
     const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
     const page = parseInt(mCtx.match[1], 10);
@@ -348,10 +328,13 @@ export const registerHandlers = (
 
   // -- ОБРОБКА РОЗСИЛКИ (Admins only) --
 
-  bot.action(/^broadcast_confirm:(.+)$/, async (ctx) => {
+  bot.action(/^broadcast_confirm:(.+):(.+)$/, async (ctx) => {
     if (ctx.from?.id.toString() !== ADMIN_ID)
       return ctx.answerCbQuery('Доступ заборонено.');
+
     const draftId = ctx.match[1];
+    const type = ctx.match[2];
+
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
 
     if (!draft || draft.status !== 'DRAFT') {
@@ -360,11 +343,21 @@ export const registerHandlers = (
       );
     }
 
-    await ctx.editMessageText('🚀 <b>Починаю розсилку...</b>', {
+    await ctx.editMessageText(`🚀 <b>Починаю розсилку (${type})...</b>`, {
       parse_mode: 'HTML',
     });
 
-    const result = await broadcastService.sendToAll(draft.content);
+    // Готуємо фінальний текст для Telegram (з футером)
+    const telegramText = broadcastService.prepareTemplate(draft.content, {
+      version: draft.version || undefined,
+      title: draft.title || undefined,
+      showFooter: true,
+    });
+
+    const result = await broadcastService.sendToAll(telegramText, {
+      isPoll: type === 'poll',
+      broadcastId: draftId,
+    });
 
     await prisma.broadcast.update({
       where: { id: draftId },
@@ -372,13 +365,12 @@ export const registerHandlers = (
     });
 
     await ctx.reply(
-      `✅ <b>Розсилку завершено!</b>\n\n` +
+      `✅ <b>Розсилку (${type}) завершено!</b>\n\n` +
         `📊 Результати:\n` +
         `• Успішно: ${result.successCount}\n` +
         `• Помилок: ${result.failCount}`,
       { parse_mode: 'HTML' },
     );
-
   });
 
   bot.action(/^broadcast_cancel:(.+)$/, async (ctx) => {
@@ -396,7 +388,6 @@ export const registerHandlers = (
     if (ctx.from?.id.toString() !== ADMIN_ID)
       return ctx.answerCbQuery('Доступ заборонено.');
     const mCtx = ctx as CallbackCtx;
-    // Шукаємо ID чернетки в кнопках попереднього повідомлення
     const draftId = (
       mCtx.callbackQuery as any
     ).message?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.split(
@@ -406,7 +397,6 @@ export const registerHandlers = (
     if (draftId) {
       await showBroadcastDelayMenu(ctx, draftId);
     } else {
-      // Якщо не знайшли в кнопках, беремо останню чернетку адміна
       const draft = await prisma.broadcast.findFirst({
         where: { status: 'DRAFT' },
         orderBy: { createdAt: 'desc' },
@@ -423,12 +413,9 @@ export const registerHandlers = (
     const shift = parseInt(ctx.match[2], 10);
 
     const draft = await prisma.broadcast.findUnique({ where: { id: draftId } });
-    if (!draft || !draft.remindAt)
-      return ctx.answerCbQuery('❌ Помилка завантаження.');
+    if (!draft || !draft.remindAt) return ctx.answerCbQuery('❌ Помилка.');
 
     const newRemindAt = new Date(draft.remindAt.getTime() + shift * 60 * 1000);
-
-    // Забороняємо ставити час у минулому при накрутці
     if (newRemindAt.getTime() < Date.now() - 60000) {
       return ctx.answerCbQuery('⚠️ Не можна поставити час у минулому!');
     }
@@ -458,46 +445,92 @@ export const registerHandlers = (
       `✅ Окей! Нагадаю про цю розсилку сьогодні о <b>${timeStr}</b>.`,
       { parse_mode: 'HTML' },
     );
-
   });
 
   bot.action('broadcast_cancel_menu', async (ctx) => {
-    await ctx.editMessageText('Дія скасована. Чернетка все ще в базі.');
+    await ctx.editMessageText('Дія скасована.');
   });
 
-  // Вибір конкретного курсу
-  bot.action(/^ig_c:(.+):(\d+)$/, async (ctx) => {
-    const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
-    const courseId = mCtx.match[1];
-    const page = parseInt(mCtx.match[2], 10);
-    await showCourseTasks(ctx, courseId, page);
-    await mCtx.answerCbQuery().catch(() => {});
-  });
+  // --- ОБРОБКА ГОЛОСУВАННЯ ---
 
-  // Приховування конкретної таски (ігнор)
-  bot.action(/^ig_h:(.+):(.+):(\d+)$/, async (ctx) => {
-    const mCtx = ctx as CallbackCtx & { match: RegExpMatchArray };
-    const taskId = mCtx.match[1];
-    const courseId = mCtx.match[2];
-    const page = parseInt(mCtx.match[3], 10);
-    await handleHideTask(ctx, taskId, courseId, page);
-    await mCtx.answerCbQuery('Додано в ігнор 🙈').catch(() => {});
-  });
-
-  // "Заглушка" для тексту пагінації (щоб кнопка не "годинничком" висіла)
-  bot.action('ignore_noop', async (ctx) => {
-    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
-  });
-
-  // Повернення до головного дайджесту
-  bot.action('refresh_tasks', async (ctx) => {
-    const telegramId = ctx.from?.id.toString();
-    if (!telegramId) return;
+  bot.action(/^poll_vote:(.+):(.+)$/, async (ctx) => {
+    const telegramId = ctx.from.id.toString();
+    const broadcastId = ctx.match[1];
+    const voteValue = ctx.match[2];
 
     const user = await prisma.user.findFirst({
       where: { telegramId: BigInt(telegramId) },
     });
 
+    if (!user) return ctx.answerCbQuery('⚠️ Авторизуйся на сайті спочатку.');
+
+    const existing = await prisma.pollAnswer.findFirst({
+      where: { userId: user.id, broadcastId },
+    });
+
+    if (existing) {
+      return ctx.answerCbQuery('❌ Ти вже проголосував у цьому опитуванні.');
+    }
+
+    if (voteValue === 'custom') {
+      await ctx.answerCbQuery('💡 Напишіть свій варіант як пропозицію!');
+      (ctx as any).session = (ctx as any).session || {};
+      (ctx as any).session.waitingForFeedback = true;
+      (ctx as any).session.pollId = broadcastId;
+
+      return ctx.reply(
+        '💬 Напиши свій варіант одним повідомленням. Він буде зарахований як відповідь на опитування.',
+        {
+          ...Markup.keyboard([['Скасувати ❌']]).resize(),
+        },
+      );
+    }
+
+    await prisma.pollAnswer.create({
+      data: { userId: user.id, broadcastId, answer: voteValue },
+    });
+
+    await ctx.answerCbQuery('✅ Твій голос враховано! +20 XP за активність ⚡️');
+    await ctx.editMessageText(
+      ctx.callbackQuery.message
+        ? (ctx.callbackQuery.message as any).text +
+            '\n\n✅ <b>Твій голос враховано!</b>'
+        : '✅ Голос враховано',
+      {
+        parse_mode: 'HTML',
+      },
+    );
+  });
+
+  // --- IGNORE / HIDE LOGIC ---
+
+  bot.action(/^ig_c:(.+):(\d+)$/, async (ctx) => {
+    const mCtx = ctx as CallbackCtx;
+    await showCourseTasks(ctx, ctx.match[1], parseInt(ctx.match[2], 10));
+    await mCtx.answerCbQuery().catch(() => {});
+  });
+
+  bot.action(/^ig_h:(.+):(.+):(\d+)$/, async (ctx) => {
+    const mCtx = ctx as CallbackCtx;
+    await handleHideTask(
+      ctx,
+      ctx.match[1],
+      ctx.match[2],
+      parseInt(ctx.match[3], 10),
+    );
+    await mCtx.answerCbQuery('Додано в ігнор 🙈').catch(() => {});
+  });
+
+  bot.action('ignore_noop', async (ctx) => {
+    await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
+  });
+
+  bot.action('refresh_tasks', async (ctx) => {
+    const telegramId = ctx.from?.id.toString();
+    if (!telegramId) return;
+    const user = await prisma.user.findFirst({
+      where: { telegramId: BigInt(telegramId) },
+    });
     if (user?.accessToken) {
       await ctx.editMessageText('🔄 Оновлюю дані...').catch(() => {});
       await notificationsService.sendTasksUpdate(user.id, telegramId, true);
@@ -505,34 +538,27 @@ export const registerHandlers = (
     await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 
-  // Навігація в каруселі завдань
   bot.action(/^tasks_page:(\d+)$/, async (ctx) => {
     const telegramId = ctx.from?.id.toString();
     if (!telegramId) return;
-
-    const page = parseInt(ctx.match[1], 10);
     const user = await prisma.user.findFirst({
       where: { telegramId: BigInt(telegramId) },
     });
-
-    if (user) {
+    if (user)
       await notificationsService.sendTasksUpdate(
         user.id,
         telegramId,
         true,
-        page,
+        parseInt(ctx.match[1], 10),
       );
-    }
     await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 
-  // Підключення Canvas (вхід у сцену)
   bot.action('connect_canvas', async (ctx) => {
     await (ctx as any).scene.enter(CANVAS_CONNECT_SCENE);
     await (ctx as CallbackCtx).answerCbQuery().catch(() => {});
   });
 
-  // Виклик профілю через інлайн (якщо треба)
   bot.action('open_profile', async (ctx) => {
     await showProfile(ctx);
     await (ctx as CallbackCtx).answerCbQuery().catch(() => {});

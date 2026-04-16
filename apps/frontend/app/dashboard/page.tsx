@@ -22,7 +22,9 @@ import {
   LogOut,
   RefreshCw,
   Plus,
-  Unlink
+  Unlink,
+  Trash2,
+  Lightbulb
 } from 'lucide-react';
 import { StatsSkeleton } from '@/components/dashboard/StatsSkeleton';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -37,9 +39,20 @@ import { AchievementsGallery } from '@/components/dashboard/AchievementsGallery'
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CourseCard } from '@/components/dashboard/CourseCard';
 import { CustomSelect } from '@/components/dashboard/SortSelect';
-import { ConnectProviderModal } from '@/components/dashboard/ConnectProviderModal';
+import { NewsDrawer } from '@/components/dashboard/NewsDrawer';
+import { AddCourseModal } from '@/components/dashboard/AddCourseModal';
+import { AddTaskModal } from '@/components/dashboard/AddTaskModal';
+import { TaskDetailModal } from '@/components/dashboard/TaskDetailModal';
 import { CourseSearch } from '@/components/dashboard/CourseSearch';
+import { AddActionMenu } from '@/components/dashboard/AddActionMenu';
+import { ConnectProviderModal } from '@/components/dashboard/ConnectProviderModal';
+import { FeedbackModal } from '@/components/dashboard/FeedbackModal';
 import { smartSearch } from '@/lib/search-utils';
+import { Bell, Filter } from 'lucide-react';
+
+
+
+
 
 
 // --- Типізація даних ---
@@ -48,12 +61,15 @@ export type SortOption = 'priority' | 'overdue' | 'progress-asc' | 'progress-des
 export interface Task {
   id: string;
   title: string;
+  description?: string;
   dueDate: string | null;
   isOverdue: boolean;
   isToday: boolean;
   link: string;
   provider?: string;
+  source?: 'AUTOMATED' | 'MANUAL';
 }
+
 
 
 export interface Course {
@@ -66,7 +82,9 @@ export interface Course {
   upcomingTasks: Task[];
   hiddenTasks: Task[];
   provider?: string;
+  source?: 'AUTOMATED' | 'MANUAL';
 }
+
 
 
 interface Achievement {
@@ -102,7 +120,9 @@ interface Stats {
     daysLeft: number | null;
     isExpired: boolean;
   }[];
+  submissions?: any[];
 }
+
 
 
 // --- Модальне вікно для повного списку завдань ---
@@ -198,6 +218,98 @@ function DashboardContent() {
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('priority');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isNewsOpen, setIsNewsOpen] = useState(false);
+  const [newNewsCount, setNewNewsCount] = useState(0);
+  const [isAddCourseOpen, setIsAddCourseOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [activeCourseForTask, setActiveCourseForTask] = useState<string | null>(null);
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [courseToDelete, setCourseToDelete] = useState<Course | null>(null);
+  const [statsFilter, setStatsFilter] = useState<'all' | 'automated' | 'manual'>('all');
+  const [actionQueue, setActionQueue] = useState<{ id: string; type: 'hide-task' | 'unhide-task' | 'hide-course' | 'unhide-course' | 'delete-manual' | 'manual-task-delete'; provider?: string; courseId?: string; data?: any }[]>([]);
+  const [isProcessingQueue, setIsProcessingQueue] = useState(false);
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
+
+  // Завантажуємо приховані ID при старті
+  useEffect(() => {
+    const saved = localStorage.getItem('dil_deleted_ids');
+    if (saved) {
+      try {
+        const ids = JSON.parse(saved);
+        if (Array.isArray(ids)) setDeletedIds(new Set(ids));
+      } catch (e) { console.error('Failed to load deleted ids', e); }
+    }
+  }, []);
+
+  // Зберігаємо при зміні
+  useEffect(() => {
+    localStorage.setItem('dil_deleted_ids', JSON.stringify(Array.from(deletedIds)));
+  }, [deletedIds]);
+
+
+  // --- Queue Processor ---
+  useEffect(() => {
+    const processQueue = async () => {
+      if (actionQueue.length === 0 || isProcessingQueue) return;
+      setIsProcessingQueue(true);
+
+      const action = actionQueue[0];
+      try {
+        if (action.type === 'hide-task') {
+          await fetchWithAuth(`/auth/tasks/${action.id}/hide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: action.provider })
+          });
+        } else if (action.type === 'unhide-task') {
+          await fetchWithAuth(`/auth/tasks/${action.id}/unhide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: action.provider })
+          });
+        } else if (action.type === 'hide-course') {
+          await fetchWithAuth(`/auth/courses/${action.id}/hide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: action.provider })
+          });
+        } else if (action.type === 'unhide-course') {
+          await fetchWithAuth(`/auth/courses/${action.id}/unhide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: action.provider })
+          });
+        } else if (action.type === 'delete-manual') {
+          await fetchWithAuth(`/manual-courses/${action.id}`, { method: 'DELETE' });
+        } else if (action.type === 'manual-task-delete') {
+          await fetchWithAuth(`/manual-courses/tasks/${action.id}`, { method: 'DELETE' });
+        }
+
+        // Видаляємо виконану дію з черги
+        setActionQueue(prev => prev.slice(1));
+      } catch (err) {
+        console.error('Queue action error:', err);
+        // При помилці все одно прибираємо, або можна додати логіку ретраю
+        setActionQueue(prev => prev.slice(1));
+        fetchStats(true); // Форсуємо рефреш при помилці
+      } finally {
+        setIsProcessingQueue(false);
+      }
+    };
+
+    if (actionQueue.length > 0 && !isProcessingQueue) {
+       processQueue();
+    } else if (actionQueue.length === 0 && !isProcessingQueue) {
+       // Коли черга порожня — робимо один фінальний рефреш для синхронізації
+       // Але з невеликим затримкою, щоб бек точно все зберіг
+       const timer = setTimeout(() => fetchStats(true), 1500);
+       return () => clearTimeout(timer);
+    }
+  }, [actionQueue, isProcessingQueue]);
+
+
+
+
 
 
   useEffect(() => {
@@ -248,7 +360,14 @@ function DashboardContent() {
       }
 
       const data = await response.json();
+      
+      // Відфільтровуємо те, що вже точно видалено локально
+      if (data.detailedCourses) {
+        data.detailedCourses = data.detailedCourses.filter((c: any) => !deletedIds.has(c.id));
+      }
+      
       setStats(data);
+
     } catch (err) {
       console.error(err);
     } finally {
@@ -308,139 +427,178 @@ function DashboardContent() {
     if (!courseToHide) return;
 
     // Оптимістичне оновлення UI
-    const oldStats = { ...stats };
-    setStats({
-      ...stats,
-      detailedCourses: stats.detailedCourses.filter(c => c.id !== id),
-      hiddenCourses: [...(stats.hiddenCourses || []), { id: courseToHide.id, name: courseToHide.name, provider: courseToHide.provider }]
+    setStats(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        detailedCourses: prev.detailedCourses.filter(c => c.id !== id),
+        hiddenCourses: [...(prev.hiddenCourses || []), { id: courseToHide.id, name: courseToHide.name, provider: courseToHide.provider }]
+      };
     });
 
-    try {
-      setLoadingTaskIds(prev => new Set(prev).add(`course-${id}`));
-      await fetchWithAuth(`/auth/courses/${id}/hide`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider })
-      });
-    } catch {
-      setStats(oldStats);
-      fetchStats(true);
-    } finally {
-      setLoadingTaskIds(prev => {
-        const next = new Set(prev);
-        next.delete(`course-${id}`);
-        return next;
-      });
-    }
+    setActionQueue(prev => [...prev, { type: 'hide-course', id, provider }]);
+    setDeletedIds(prev => new Set(prev).add(id));
   };
+
 
   const handleUnhideCourse = async (id: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
-    // В UI показуємо, що переміщуємо, і запускаємо фетч
-    const oldStats = { ...stats };
-    setStats({
-      ...stats,
-      hiddenCourses: (stats.hiddenCourses || []).filter(c => c.id !== id)
+    const archivedCourse = stats.hiddenCourses?.find(c => c.id === id);
+    if (!archivedCourse) return;
+    
+    setStats(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        hiddenCourses: (prev.hiddenCourses || []).filter(c => c.id !== id),
+        detailedCourses: [...prev.detailedCourses, { 
+          ...archivedCourse, 
+          teacherName: 'Відновлення...', 
+          completed: 0, 
+          total: 0, 
+          progress: 0, 
+          upcomingTasks: [], 
+          hiddenTasks: [],
+          source: archivedCourse.provider === 'MANUAL' ? 'MANUAL' : 'AUTOMATED' 
+        } as any]
+      };
     });
 
-    try {
-      setLoadingTaskIds(prev => new Set(prev).add(`course-${id}`));
-      await fetchWithAuth(`/auth/courses/${id}/unhide`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider })
-      });
-      fetchStats(true);
-    } catch {
-      setStats(oldStats);
-      fetchStats(true);
-    } finally {
-      setLoadingTaskIds(prev => {
-        const next = new Set(prev);
-        next.delete(`course-${id}`);
-        return next;
-      });
-    }
+    setActionQueue(prev => [...prev, { type: 'unhide-course', id, provider }]);
   };
 
 
   const handleHideTask = async (taskId: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
-    // --- Оптимістичне оновлення ---
-    const newCourses = stats.detailedCourses.map(course => {
-      const task = course.upcomingTasks.find(t => t.id === taskId);
-      if (task && (course.provider === provider || (!course.provider && provider === 'GOOGLE'))) {
-        return {
-          ...course,
-          upcomingTasks: course.upcomingTasks.filter(t => t.id !== taskId),
-          hiddenTasks: [...(course.hiddenTasks || []), task]
-        };
-      }
-      return course;
+    setStats(prev => {
+      if (!prev) return prev;
+      const newCourses = prev.detailedCourses.map(course => {
+        const task = course.upcomingTasks.find(t => t.id === taskId);
+        if (task && (course.provider === provider || (!course.provider && provider === 'GOOGLE'))) {
+          return {
+            ...course,
+            upcomingTasks: course.upcomingTasks.filter(t => t.id !== taskId),
+            hiddenTasks: [...(course.hiddenTasks || []), task]
+          };
+        }
+        return course;
+      });
+      return { ...prev, detailedCourses: newCourses };
     });
-
-    const oldStats = { ...stats };
-    setStats({ ...stats, detailedCourses: newCourses });
-
-    try {
-      setLoadingTaskIds(prev => new Set(prev).add(taskId));
-      await fetchWithAuth(`/auth/tasks/${taskId}/hide`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider })
-      });
-      // Після успіху все одно робимо рефреш для синхронізації прогресу/статистики
-      fetchStats(true);
-    } catch {
-      setStats(oldStats);
-      fetchStats();
-    } finally {
-      setLoadingTaskIds(prev => {
-        const next = new Set(prev);
-        next.delete(taskId);
-        return next;
-      });
-    }
+    setActionQueue(prev => [...prev, { type: 'hide-task', id: taskId, provider }]);
+    setDeletedIds(prev => new Set(prev).add(taskId));
   };
+
 
   const handleUnhideTask = async (taskId: string, provider: string = 'GOOGLE') => {
     if (!stats) return;
 
-    // --- Оптимістичне оновлення ---
-    const newCourses = stats.detailedCourses.map(course => {
-      const task = course.hiddenTasks?.find(t => t.id === taskId);
-      if (task && (course.provider === provider || (!course.provider && provider === 'GOOGLE'))) {
-        return {
-          ...course,
-          hiddenTasks: course.hiddenTasks.filter(t => t.id !== taskId),
-          upcomingTasks: [...(course.upcomingTasks || []), task]
-        };
-      }
-      return course;
+    setStats(prev => {
+      if (!prev) return prev;
+      const newCourses = prev.detailedCourses.map(course => {
+        const task = course.hiddenTasks?.find(t => t.id === taskId);
+        if (task && (course.provider === provider || (!course.provider && provider === 'GOOGLE'))) {
+          return {
+            ...course,
+            hiddenTasks: course.hiddenTasks.filter(t => t.id !== taskId),
+            upcomingTasks: [...(course.upcomingTasks || []), task]
+          };
+        }
+        return course;
+      });
+      return { ...prev, detailedCourses: newCourses };
+    });
+    setActionQueue(prev => [...prev, { type: 'unhide-task', id: taskId, provider }]);
+  };
+
+
+
+
+  const handleDeleteManualCourse = (id: string) => {
+    if (!stats) return;
+    const course = stats.detailedCourses.find(c => c.id === id);
+    if (!course) return;
+
+    // Якщо є таски — просимо підтвердження
+    if (course.upcomingTasks.length > 0 && !courseToDelete) {
+      setCourseToDelete(course);
+      return;
+    }
+
+    // Безпосереднє видалення (якщо тасок нема або вже підтверджено)
+    setStats(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        detailedCourses: prev.detailedCourses.filter(c => c.id !== id)
+      };
     });
 
-    const oldStats = { ...stats };
-    setStats({ ...stats, detailedCourses: newCourses });
+    setActionQueue(prev => [...prev, { type: 'delete-manual', id }]);
+    setDeletedIds(prev => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setCourseToDelete(null);
+  };
 
+
+  const handleManualTaskAction = async (taskId: string, action: 'DONE' | 'DELETE' | 'UPDATE', data?: any) => {
+    if (!stats) return;
+
+    if (action === 'DELETE') {
+      setStats(prev => {
+        if (!prev) return prev;
+        const newCourses = prev.detailedCourses.map(course => ({
+          ...course,
+          upcomingTasks: course.upcomingTasks.filter(t => t.id !== taskId)
+        }));
+        return { ...prev, detailedCourses: newCourses };
+      });
+      setActionQueue(prev => [...prev, { type: 'manual-task-delete', id: taskId }]);
+      return;
+    }
+
+    if (action === 'DONE') {
+      // Оптимістичне позначення як виконаного
+      setStats(prev => {
+        if (!prev) return prev;
+        const newCourses = prev.detailedCourses.map(course => ({
+          ...course,
+          upcomingTasks: course.upcomingTasks.filter(t => t.id !== taskId),
+          completed: course.upcomingTasks.some(t => t.id === taskId) ? course.completed + 1 : course.completed
+        }));
+        return { ...prev, detailedCourses: newCourses };
+      });
+      
+      try {
+        await fetchWithAuth(`/manual-courses/tasks/${taskId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isCompleted: true })
+        });
+        fetchStats(true);
+      } catch (err) {
+        console.error('Failed to mark task as done:', err);
+      }
+      return;
+    }
+
+    // Решта дій (UPDATE)
     try {
-      setLoadingTaskIds(prev => new Set(prev).add(taskId));
-      await fetchWithAuth(`/auth/tasks/${taskId}/unhide`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider })
-      });
+      if (action === 'UPDATE') {
+        await fetchWithAuth(`/manual-courses/tasks/${taskId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+      }
       fetchStats(true);
-    } catch {
-      setStats(oldStats);
-      fetchStats();
-    } finally {
-      setLoadingTaskIds(prev => {
-        const next = new Set(prev);
-        next.delete(taskId);
-        return next;
-      });
+    } catch (err) {
+      console.error('Failed to act on manual task:', err);
     }
   };
 
@@ -449,22 +607,48 @@ function DashboardContent() {
 
 
   useEffect(() => {
+
     if (token) fetchStats();
   }, [token, fetchStats]);
 
   const sortedCourses = useMemo(() => {
     if (!stats?.detailedCourses) return [];
     
-    // First, filter by search query
-    let filtered = [...stats.detailedCourses];
+    // 0. Filter by deletedIds (Чорний список)
+    let filtered = stats.detailedCourses.filter(c => !deletedIds.has(c.id));
+    
+    // 1. Filter by source (All/Automated/Manual)
+
+    if (statsFilter === 'automated') {
+      filtered = filtered.filter(c => c.source === 'AUTOMATED');
+    } else if (statsFilter === 'manual') {
+      filtered = filtered.filter(c => c.source === 'MANUAL');
+    }
+
+    // 2. Filter by search query
     if (searchQuery) {
       filtered = filtered.filter(course => 
         smartSearch(searchQuery, [course.name, course.teacherName])
       );
     }
 
+    // 3. Sort
     return filtered.sort((a, b) => {
+      // Пріоритет: активні дисципліни з завданнями проти порожніх/завершених
+      const aHasTasks = a.upcomingTasks.length > 0;
+      const bHasTasks = b.upcomingTasks.length > 0;
+      
+      // Якщо в одному є таски, а в іншому нема — той що з тасками вище
+      if (aHasTasks && !bHasTasks) return -1;
+      if (!aHasTasks && bHasTasks) return 1;
+
+      // Якщо обоє без тасок — сортуємо за прогресом (завершені в самий кінець)
+      if (!aHasTasks && !bHasTasks) {
+        return a.progress - b.progress;
+      }
+
       switch (sortBy) {
+
         case 'priority':
           const overdueA = a.upcomingTasks.filter(t => t.isOverdue).length;
           const overdueB = b.upcomingTasks.filter(t => t.isOverdue).length;
@@ -478,7 +662,55 @@ function DashboardContent() {
         default: return 0;
       }
     });
-  }, [stats?.detailedCourses, sortBy, searchQuery]);
+  }, [stats?.detailedCourses, sortBy, searchQuery, statsFilter]);
+
+  const displayStats = useMemo(() => {
+    if (!stats) return null;
+    
+    let filteredCourses = stats.detailedCourses.filter(c => !deletedIds.has(c.id));
+    let filteredSubmissions = stats.submissions || [];
+
+
+    if (statsFilter !== 'all') {
+      filteredCourses = stats.detailedCourses.filter(c => 
+        statsFilter === 'automated' ? c.source === 'AUTOMATED' : c.source === 'MANUAL'
+      );
+      
+      filteredSubmissions = (stats.submissions || []).filter(s => 
+        statsFilter === 'automated' ? s.provider !== 'MANUAL' : s.provider === 'MANUAL'
+      );
+    }
+
+    const total = filteredCourses.reduce((acc, c) => acc + c.total, 0);
+    const completed = filteredCourses.reduce((acc, c) => acc + c.completed, 0);
+    
+    // Побудова подвійної історії для графіка
+    const buildHistory = (subs: any[]) => {
+      const map: Record<string, number> = {};
+      subs.forEach(sub => {
+        const date = new Date(sub.submittedAt).toISOString().split('T')[0];
+        map[date] = (map[date] || 0) + 1;
+      });
+      return Object.entries(map)
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, count]) => ({ date, count }));
+    };
+
+    const autoSubs = (stats.submissions || []).filter(s => s.provider !== 'MANUAL');
+    const manualSubs = (stats.submissions || []).filter(s => s.provider === 'MANUAL');
+
+    return {
+      ...stats,
+      courses: filteredCourses.length,
+      efficiency: total > 0 ? Math.round((completed / total) * 100) : 0,
+      activityHistory: buildHistory(filteredSubmissions),
+      autoHistory: buildHistory(autoSubs),
+      manualHistory: buildHistory(manualSubs)
+    };
+  }, [stats, statsFilter]);
+
+
+
 
 
   return (
@@ -494,30 +726,34 @@ function DashboardContent() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+        <div className="flex items-center gap-2 md:gap-3 w-full md:w-auto justify-between md:justify-end">
           <button
             onClick={handleConnectTelegram}
             disabled={isTelegramLoading}
-            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-3 sm:px-4 h-14 md:h-16 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-[20px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
+            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-2 md:px-4 h-12 md:h-16 bg-[#0088cc]/10 hover:bg-[#0088cc]/20 rounded-xl md:rounded-[20px] border border-[#0088cc]/20 transition-all active:scale-95 disabled:opacity-50"
           >
-            <Send className={`w-4 h-4 sm:w-5 sm:h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : ''}`} />
-            <span className="hidden sm:inline text-sm md:text-base font-bold text-[#0088cc]">
+            <Send className={`w-4 h-4 md:w-5 md:h-5 text-[#0088cc] ${isTelegramLoading ? 'animate-pulse' : ''}`} />
+            <span className="hidden md:inline text-sm md:text-base font-bold text-[#0088cc]">
               {isTelegramLoading ? '...' : 'Bot'}
             </span>
           </button>
 
-
-
+          {/* КНОПКА НОВИН (V2.0) */}
           <button
-            onClick={() => setIsConnectOpen(true)}
-            className="group flex flex-1 md:flex-none items-center gap-2 justify-center px-3 sm:px-4 h-14 md:h-16 bg-blue-500/10 hover:bg-blue-500/20 rounded-[20px] border border-blue-500/20 transition-all active:scale-95"
+            onClick={() => setIsNewsOpen(true)}
+            className="relative group flex flex-1 md:flex-none items-center gap-2 justify-center px-2 md:px-4 h-12 md:h-16 bg-white/5 hover:bg-white/10 rounded-xl md:rounded-[20px] border border-white/10 transition-all active:scale-95 overflow-visible"
           >
-            <Plus className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
-            <span className="hidden sm:inline text-sm md:text-base font-bold text-blue-400">
-               Підключити систему
+            <Bell className="w-5 h-5 text-gray-400 group-hover:text-blue-400 group-hover:rotate-12 transition-all" />
+            <span className="hidden md:inline text-sm md:text-base font-bold text-gray-400 group-hover:text-white transition-colors">
+              Новини
             </span>
+            
+            {newNewsCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-[#050505] animate-bounce shadow-[0_0_10px_rgba(239,68,68,0.5)]">
+                {newNewsCount}
+              </span>
+            )}
           </button>
-
 
 
 
@@ -525,16 +761,22 @@ function DashboardContent() {
           <button
             onClick={fetchStats.bind(null, true)}
             disabled={loading || isRefreshing}
-            className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-white/5 hover:bg-white/10 rounded-[20px] border border-white/10 transition-all active:scale-95"
+            className="flex shrink-0 items-center justify-center h-12 md:h-16 w-12 md:w-16 bg-white/5 hover:bg-white/10 rounded-xl md:rounded-[20px] border border-white/10 transition-all active:scale-95"
           >
-            <RefreshCw className={`w-5 h-5 sm:w-6 sm:h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+            <RefreshCw className={`w-5 h-5 md:w-6 md:h-6 text-gray-400 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
           </button>
+
+          <AddActionMenu 
+            onAddCourse={() => setIsAddCourseOpen(true)}
+            onSyncSystem={() => setIsConnectOpen(true)}
+            onSuggestIdea={() => setIsFeedbackOpen(true)}
+          />
 
           <button
             onClick={handleLogout}
-            className="flex shrink-0 items-center justify-center h-14 md:h-16 w-14 md:w-16 bg-red-500/10 hover:bg-red-500/20 rounded-[20px] border border-red-500/20 transition-all active:scale-95"
+            className="flex shrink-0 items-center justify-center h-12 md:h-16 w-12 md:w-16 bg-red-500/5 hover:bg-red-500/10 rounded-xl md:rounded-[20px] border border-red-500/10 transition-all active:scale-95"
           >
-            <LogOut className="w-5 h-5 sm:w-6 sm:h-6 text-red-500" />
+            <LogOut className="w-5 h-5 md:w-6 md:h-6 text-red-500" />
           </button>
 
         </div>
@@ -607,60 +849,128 @@ function DashboardContent() {
           <div className="space-y-8">
             <section className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* Кількість курсів */}
-              <StatCard title="Курси" value={stats?.courses} icon={BookOpen} color="bg-blue-600" />
+              <StatCard title="Курси" value={displayStats?.courses} icon={BookOpen} color="bg-blue-600" />
 
-              {/* НАША НОВА РОЗУМНА КАРТКА (Замість звичайної StatCard для дедлайнів) */}
-              <NearestDeadlineCard courses={stats?.detailedCourses || []} />
+              {/* НАША НОВА РОЗУМНА КАРТКА */}
+              <NearestDeadlineCard courses={displayStats?.detailedCourses || []} />
 
               {/* Успішність */}
               <StatCard
                 title="Успішність"
-                value={stats ? `${stats.efficiency}%` : '0%'}
+                value={displayStats ? `${displayStats.efficiency}%` : '0%'}
                 icon={Zap}
                 color="bg-amber-500"
                 showProgress
-                progress={stats?.efficiency}
+                progress={displayStats?.efficiency}
               />
             </section>
 
+
             {/* РУЛЕТКА БОРГІВ (на всю ширину під картками) */}
             <ErrorBoundary>
-              <RandomTaskSpinner courses={stats?.detailedCourses || []} />
+              <RandomTaskSpinner courses={displayStats?.detailedCourses || []} />
             </ErrorBoundary>
           </div>
 
-          {/* АНАЛІТИЧНИЙ ГРАФІК (BI-NANCE STYLE) */}
-          {stats && <ErrorBoundary><ActivityChart data={stats.activityHistory} /></ErrorBoundary>}
+
+          {/* АНАЛІТИЧНИЙ ГРАФІК */}
+          {displayStats && (
+            <ErrorBoundary>
+              <ActivityChart 
+                data={displayStats.activityHistory} 
+                autoData={displayStats.autoHistory}
+                manualData={displayStats.manualHistory}
+                statsFilter={statsFilter}
+              />
+            </ErrorBoundary>
+          )}
+
+
 
           <section>
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 bg-blue-500/10 rounded-2xl flex items-center justify-center border border-blue-500/20">
-                  <LayoutGrid className="w-5 h-5 text-blue-500" />
+            <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-10 gap-6">
+              <div className="flex flex-col md:flex-row md:items-center gap-6 w-full md:w-auto">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 bg-blue-500/10 rounded-2xl flex items-center justify-center border border-blue-500/20 shadow-lg shadow-blue-500/5">
+                    <LayoutGrid className="w-5 h-5 text-blue-500" />
+                  </div>
+                  <h2 className="text-3xl font-black tracking-tight uppercase italic underline decoration-blue-500/30 decoration-4 underline-offset-8">Дисципліни</h2>
                 </div>
-                <h2 className="text-3xl font-black tracking-tight uppercase">Дисципліни</h2>
+
+                {/* Фільтр статистики - ПЕРЕНЕСЕНО СЮДИ */}
+                <div className="p-1 bg-white/[0.03] rounded-2xl border border-white/10 flex flex-wrap gap-1 shadow-inner group/filter">
+                  {[
+                    { id: 'all', label: 'Всі' },
+                    { id: 'automated', label: 'Підключені' },
+                    { id: 'manual', label: 'Свої' }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setStatsFilter(f.id as any)}
+                      className={`flex-1 md:flex-none px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all duration-300 ${
+                        statsFilter === f.id 
+                        ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 scale-105 z-10' 
+                        : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
+
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
+
+              <div className="flex flex-col md:flex-row items-center gap-4 w-full xl:w-auto">
                 <CourseSearch value={searchQuery} onChange={setSearchQuery} />
                 <CustomSelect value={sortBy} onChange={setSortBy} />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="relative">
               <AnimatePresence mode="popLayout">
-                {sortedCourses.map((course) => (
-                  <ErrorBoundary key={course.id}>
-                    <CourseCard
-                      course={course}
-                      onHide={(id) => handleHideCourse(id, course.provider)}
-                      onHideTask={handleHideTask}
-                      onUnhideTask={handleUnhideTask}
-                      loadingIds={loadingTaskIds}
-                    />
-                  </ErrorBoundary>
-                ))}
+                {sortedCourses.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    {sortedCourses.map((course) => (
+                      <ErrorBoundary key={course.id}>
+                        <CourseCard
+                          course={course}
+                          onHide={(id) => handleHideCourse(id, course.provider || 'GOOGLE')}
+                          onHideTask={(tid) => course.source === 'MANUAL' ? handleManualTaskAction(tid, 'DELETE') : handleHideTask(tid, course.provider || 'GOOGLE')}
+                          onUnhideTask={handleUnhideTask}
+                          onAddTask={(cid) => setActiveCourseForTask(cid)}
+                          onDeleteManual={handleDeleteManualCourse}
+                          onDeleteTask={(tid) => handleManualTaskAction(tid, 'DELETE')}
+                          onTaskClick={(tid) => {
+                            const task = course.upcomingTasks.find(t => t.id === tid);
+                            if (task) setSelectedTask(task);
+                          }}
+                          loadingIds={loadingTaskIds}
+                        />
+                      </ErrorBoundary>
+                    ))}
+                  </div>
+                ) : (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex flex-col items-center justify-center py-24 px-6 bg-white/[0.02] border border-dashed border-white/10 rounded-[40px]"
+                  >
+                    <div className="w-20 h-20 bg-blue-500/5 rounded-full flex items-center justify-center mb-6 border border-blue-500/10">
+                      <LayoutGrid className="w-10 h-10 text-blue-500/20" />
+                    </div>
+                    <h3 className="text-xl font-black text-white/40 uppercase italic tracking-widest mb-2">
+                       {statsFilter === 'manual' ? "Ви ще не додавали свої курси :(" : "Тут поки порожньо..."}
+                    </h3>
+                    <p className="text-sm font-bold text-gray-600 text-center max-w-md">
+                      {statsFilter === 'manual' 
+                        ? "Тисни на кнопку «Додати», щоб створити свій перший навчальний курс та почати трекати прогрес"
+                        : "Підключи освітню систему або додай свій курс вручну, щоб побачити аналітику"}
+                    </p>
+                  </motion.div>
+                )}
               </AnimatePresence>
             </div>
+
           </section>
 
           {stats?.hiddenCourses && stats.hiddenCourses.length > 0 && (
@@ -705,7 +1015,97 @@ function DashboardContent() {
         onClose={() => setIsConnectOpen(false)}
         onSuccess={() => fetchStats(true)}
       />
+
+      <AddCourseModal 
+        isOpen={isAddCourseOpen}
+        onClose={() => setIsAddCourseOpen(false)}
+        onSuccess={() => fetchStats(true)}
+      />
+
+      <AddTaskModal 
+        courseId={activeCourseForTask}
+        onClose={() => setActiveCourseForTask(null)}
+        onSuccess={() => fetchStats(true)}
+      />
+
+      <NewsDrawer 
+        isOpen={isNewsOpen} 
+        onClose={() => setIsNewsOpen(false)} 
+        onNewNewsCount={setNewNewsCount}
+      />
+
+      <FeedbackModal 
+        isOpen={isFeedbackOpen}
+        onClose={() => setIsFeedbackOpen(false)}
+      />
+
+      <AnimatePresence>
+        {selectedTask && (
+          <TaskDetailModal
+            task={selectedTask}
+            onClose={() => setSelectedTask(null)}
+            onDelete={(tid) => {
+              handleManualTaskAction(tid, 'DELETE');
+              setSelectedTask(null);
+            }}
+            onToggleComplete={(tid) => {
+              handleManualTaskAction(tid, 'DONE');
+              setSelectedTask(null);
+            }}
+            onUpdate={(tid, data) => {
+              handleManualTaskAction(tid, 'UPDATE', data);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Модалка підтвердження видалення курсу */}
+      <AnimatePresence>
+        {courseToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="w-full max-w-md bg-[#0D0D0D] border border-red-500/20 rounded-[24px] md:rounded-[32px] overflow-hidden shadow-2xl shadow-red-500/10"
+            >
+              <div className="p-6 md:p-8 text-center">
+                <div className="w-12 h-12 md:w-16 md:h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mx-auto mb-4 md:mb-6 border border-red-500/20">
+                  <Trash2 className="w-6 h-6 md:w-8 md:h-8 text-red-500" />
+                </div>
+                <h3 className="text-lg md:text-xl font-black text-white uppercase italic tracking-wider mb-3 md:mb-4">Видалити дисципліну?</h3>
+                <p className="text-xs md:text-gray-400 font-bold mb-6 md:mb-8 px-2">
+                  У вас ще є <span className="text-red-400">{courseToDelete?.upcomingTasks?.length || 0}</span> незавершених завдань. 
+                  Ви впевнені, що хочете видалити курс <span className="text-white">"{courseToDelete?.name}"</span> разом із ними?
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3 md:gap-4">
+                  <button
+                    onClick={() => setCourseToDelete(null)}
+                    className="order-2 sm:order-1 flex-1 py-3 md:py-4 bg-white/5 hover:bg-white/10 text-white font-black uppercase tracking-widest rounded-xl md:rounded-2xl transition-all text-xs md:text-sm"
+                  >
+                    Ні, лишити
+                  </button>
+                  <button
+                    onClick={() => handleDeleteManualCourse(courseToDelete.id)}
+                    className="order-1 sm:order-2 flex-1 py-3 md:py-4 bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-widest rounded-xl md:rounded-2xl shadow-lg shadow-red-600/20 transition-all active:scale-95 text-xs md:text-sm"
+                  >
+                    Так, видалити
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+
+          </motion.div>
+        )}
+      </AnimatePresence>
+
     </div>
+
   );
 }
 

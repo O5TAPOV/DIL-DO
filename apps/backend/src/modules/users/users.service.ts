@@ -159,9 +159,10 @@ export class UsersService {
     },
   ) {
     this.logger.log(`Linking ${data.provider} account for user ${userId}`);
-    const expiresAt = data.provider === 'CANVAS' 
-      ? new Date(Date.now() + 120 * 24 * 60 * 60 * 1000) 
-      : null;
+    const expiresAt =
+      data.provider === 'CANVAS'
+        ? new Date(Date.now() + 120 * 24 * 60 * 60 * 1000)
+        : null;
 
     return await this.prisma.account.upsert({
       where: {

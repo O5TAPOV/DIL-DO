@@ -178,9 +178,10 @@ export class AuthController {
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    const { provider, instanceUrl, accessToken, login, password } = req.body as any;
+    const { provider, instanceUrl, accessToken, login, password } = req.body;
 
-    if (!provider) throw new HttpException('Provider is required', HttpStatus.BAD_REQUEST);
+    if (!provider)
+      throw new HttpException('Provider is required', HttpStatus.BAD_REQUEST);
 
     // For Canvas, we use instanceUrl as providerId if it's unique enough or just 'default'
     const providerId = instanceUrl || login || user.email;
@@ -210,10 +211,13 @@ export class AuthController {
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    const { provider, providerId } = req.body as any;
+    const { provider, providerId } = req.body;
 
     if (!provider || !providerId) {
-      throw new HttpException('Provider and ProviderId are required', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Provider and ProviderId are required',
+        HttpStatus.BAD_REQUEST,
+      );
     }
 
     await this.usersService.deleteAccount(user.id, provider, providerId);
@@ -235,15 +239,14 @@ export class AuthController {
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    const { provider } = req.body as any;
+    const { provider } = req.body;
     await this.usersService.hideCourse(user.id, courseId, provider || 'GOOGLE');
-    
+
     // Clear stats cache
     this.statsCache.delete(user.id);
-    
+
     return { success: true };
   }
-
 
   @Post('courses/:id/unhide')
   async unhideCourse(
@@ -256,17 +259,18 @@ export class AuthController {
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    const { provider } = req.body as any;
-    await this.usersService.unhideCourse(user.id, courseId, provider || 'GOOGLE');
-    
+    const { provider } = req.body;
+    await this.usersService.unhideCourse(
+      user.id,
+      courseId,
+      provider || 'GOOGLE',
+    );
+
     // Clear stats cache
     this.statsCache.delete(user.id);
-    
+
     return { success: true };
   }
-
-
-
 
   @Post('tasks/:id/hide')
   async hideTask(
@@ -279,15 +283,14 @@ export class AuthController {
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
 
-    const { provider } = req.body as any;
+    const { provider } = req.body;
     await this.usersService.hideTask(user.id, taskId, provider || 'GOOGLE');
-    
+
     // Clear stats cache
     this.statsCache.delete(user.id);
-    
+
     return { success: true };
   }
-
 
   @Post('tasks/:id/unhide')
   async unhideTask(
@@ -299,15 +302,13 @@ export class AuthController {
     if (!appToken) throw new UnauthorizedException('No token');
     const user = await this.usersService.findByAppToken(appToken);
     if (!user) throw new UnauthorizedException('User not found');
-    
-    const { provider } = req.body as any;
+
+    const { provider } = req.body;
     await this.usersService.unhideTask(user.id, taskId, provider || 'GOOGLE');
-    
+
     // Clear stats cache
     this.statsCache.delete(user.id);
-    
+
     return { success: true };
   }
-
 }
-

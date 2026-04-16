@@ -28,7 +28,12 @@ model User {
   wantsUpdateDigest   Boolean          @default(true)
   appToken            String?          @unique
   unlockedAchievementIds String[]      @default([])
+  trackedCourseIds       String[]      @default([])
   accounts            Account[]
+  manualCourses       ManualCourse[]
+  pollAnswers         PollAnswer[]
+
+
 
   customDeadlines     CustomDeadline[]
   feedbacks           Feedback[]
@@ -64,11 +69,52 @@ model Feedback {
 
 model Broadcast {
   id        String    @id @default(uuid())
+  title     String?
+  version   String?
   content   String
   status    String    @default("DRAFT")
   createdAt DateTime  @default(now())
   remindAt  DateTime?
+  pollAnswers PollAnswer[]
 }
+
+model ManualCourse {
+  id          String       @id @default(uuid())
+  userId      String
+  name        String
+  teacherName String?
+  color       String       @default("purple")
+  createdAt   DateTime     @default(now())
+  user        User         @relation(fields: [userId], references: [id])
+  tasks       ManualTask[]
+}
+
+model ManualTask {
+  id          String   @id @default(uuid())
+  courseId    String
+  title       String
+  description String?
+  dueDate     DateTime?
+  link        String?
+  isCompleted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  course      ManualCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+
+
+model PollAnswer {
+  id          String   @id @default(uuid())
+  userId      String
+  broadcastId String
+  answer      String
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  broadcast   Broadcast @relation(fields: [broadcastId], references: [id])
+
+  @@unique([userId, broadcastId])
+}
+
 
 model CustomDeadline {
   id         String   @id @default(uuid())

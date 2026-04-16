@@ -95,9 +95,10 @@ export const TaskListModal = ({
                       <button 
                         onClick={() => onHideTask(task.id, course.provider || 'GOOGLE')}
                         disabled={loadingIds?.has(task.id)}
-                        className="p-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded-xl border border-red-500/10 transition-all opacity-0 group-hover/item:opacity-100 disabled:opacity-50"
+                        className="p-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded-xl border border-red-500/10 transition-all md:opacity-0 md:group-hover/item:opacity-100 disabled:opacity-50"
                         title="Приховати (неможливо здати)"
                       >
+
                         {loadingIds?.has(task.id) ? (
                           <RotateCw className="w-4 h-4 animate-spin" />
                         ) : (

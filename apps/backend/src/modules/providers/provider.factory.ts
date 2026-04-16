@@ -12,7 +12,6 @@ export class ProviderFactory {
     this.registerProvider(new CanvasProvider());
   }
 
-
   registerProvider(provider: IEducationProvider) {
     this.providers.set(provider.id, provider);
   }

@@ -5,7 +5,10 @@ export interface TaskDetail {
   isOverdue: boolean;
   isToday: boolean;
   link: string;
+  description?: string | null;
+
   provider?: string;
+  source?: 'AUTOMATED' | 'MANUAL';
 }
 
 export interface CourseDetail {
@@ -18,6 +21,7 @@ export interface CourseDetail {
   upcomingTasks: TaskDetail[];
   hiddenTasks: TaskDetail[];
   provider?: string;
+  source?: 'AUTOMATED' | 'MANUAL';
 }
 
 export interface Achievement {
@@ -28,6 +32,7 @@ export interface Achievement {
   icon: string;
   reference?: string;
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  xpReward: number;
 }
 
 export interface StatsData {
@@ -52,4 +57,5 @@ export interface StatsData {
     daysLeft: number | null;
     isExpired: boolean;
   }[];
+  submissions?: any[];
 }
