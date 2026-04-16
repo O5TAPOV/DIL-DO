@@ -1,4 +1,4 @@
-# 🚀 DIL-DO Оновлення: v2.5.0 «The Big Bang & Aesthetic Shield»
+# 🚀 DIL-DO Оновлення: v2.5.0-1604.19h02m «The Big Bang»
 
 **Йоооо, а в мене тута ЖИРНЮЧА обнова для вас!** 🛰️🛰️🛰️
 
