@@ -8,20 +8,20 @@ interface ErrorBoundaryProps {
   children: React.ReactNode;
 }
 
-interface ErrorBoundaryState {
+interface DildoErrorBoundaryState {
   hasError: boolean;
   error?: Error;
   isReporting: boolean;
   cooldown: number;
 }
 
-export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+export class ErrorBoundary extends React.Component<ErrorBoundaryProps, DildoErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, isReporting: false, cooldown: 0 };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): DildoErrorBoundaryState {
     return { hasError: true, error, isReporting: false, cooldown: 0 };
   }
 
