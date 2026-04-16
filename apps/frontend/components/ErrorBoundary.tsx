@@ -12,6 +12,7 @@ interface ErrorBoundaryState {
   hasError: boolean;
   error?: Error;
   isReporting: boolean;
+  cooldown: number;
 }
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
