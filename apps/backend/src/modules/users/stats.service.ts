@@ -240,6 +240,16 @@ export class StatsService {
       }
     }
 
+    // Допоміжна функція для стабільного порівняння дат (YYYY-MM-DD)
+    const formatDate = (d: Date) => {
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    const todayStr = formatDate(today);
+
     // Ретельно перераховуємо активність з усіх submissions в БД (включаючи MANUAL)
     const allSubmissions = await this.prisma.submission.findMany({
       where: { userId },
@@ -247,9 +257,7 @@ export class StatsService {
 
     const manualSubmissionsToday = allSubmissions.filter((sub) => {
       const isManual = sub.provider === 'MANUAL';
-      const isToday =
-        sub.submittedAt.toISOString().split('T')[0] ===
-        today.toISOString().split('T')[0];
+      const isToday = formatDate(sub.submittedAt) === todayStr;
       return isManual && isToday;
     });
 
@@ -268,7 +276,7 @@ export class StatsService {
     const manualXPCount = Math.min(eligibleManualTaskIdsToday.length, 5);
 
     allSubmissions.forEach((sub) => {
-      const date = sub.submittedAt.toISOString().split('T')[0];
+      const date = formatDate(sub.submittedAt);
       activityMap[date] = (activityMap[date] || 0) + 1;
     });
 
@@ -295,9 +303,8 @@ export class StatsService {
             day: '2-digit',
             month: '2-digit',
           });
-          d.setHours(0, 0, 0, 0);
-          isToday = d.getTime() === today.getTime();
-          isOverdue = d.getTime() < today.getTime();
+          isToday = formatDate(d) === todayStr;
+          isOverdue = d.getTime() < today.getTime() && !isToday;
           if (isToday) manualDeadlines++;
         }
 
@@ -353,7 +360,7 @@ export class StatsService {
       ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
       activityHistory,
       detailedCourses,
-      submissions: user.submissions,
+      submissions: allSubmissions,
       unlockedAchievementIds: user.unlockedAchievementIds,
       pollVotesCount: user.pollAnswers.length,
     });
@@ -375,7 +382,7 @@ export class StatsService {
       ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
       activityHistory,
       detailedCourses,
-      submissions: user.submissions,
+      submissions: allSubmissions,
       unlockedAchievementIds: user.unlockedAchievementIds,
       pollVotesCount: user.pollAnswers.length,
     });
@@ -429,7 +436,7 @@ export class StatsService {
       activityHistory,
       achievements: finalUnlocks,
       connectedAccounts,
-      submissions: user.submissions,
+      submissions: allSubmissions,
     };
   }
 }
