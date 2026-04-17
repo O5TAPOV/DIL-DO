@@ -8,7 +8,7 @@ export function messageToHtml(
   text: string,
   entities: MessageEntity[] = [],
 ): string {
-  if (!entities.length) return escapeHtml(text).replace(/\n/g, '<br/>');
+  if (!entities.length) return escapeHtml(text);
 
   let result = '';
   let offset = 0;
