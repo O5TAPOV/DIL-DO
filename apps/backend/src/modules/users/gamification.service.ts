@@ -156,15 +156,15 @@ export class GamificationService {
         xpReward: this.RARITY_XP['rare'],
       },
       {
-        id: 'nanomachines_son',
-        title: 'Nanomachines, son!',
+        id: 'why_5th_lvl',
+        title: 'А ПАЧЄМУ У МЄНЯ 5-й ЛВЛ?!',
         category: 'LEVEL',
         description:
-          'Досягнуто 5 рівня. Твердість освіти зростає у відповідь на фізичну травму!',
+          'Досягнуто 5 рівня. ПАТАМУЧТО ТИ ЗДАЄШ РОБОТИ! 🎓',
         unlocked: level >= 5,
         icon: '🦾',
         rarity: 'rare',
-        reference: 'Metal Gear Rising',
+        reference: 'CS мем',
         xpReward: this.RARITY_XP['rare'],
       },
       {
@@ -184,7 +184,7 @@ export class GamificationService {
         title: 'Rules of Nature!',
         category: 'SPEED',
         description:
-          'Здано роботу менш ніж за 1 годину до дедлайну. AND THEY RUN WHEN THE SUN COMES UP!',
+          'Здано роботу менш ніж за 1 годину до дедлайну. RULES OF NATURE — THIS IS THE RULES OF NATURE!',
         unlocked: submissions.some((s) => {
           if (!s.dueDate) return false;
           const diff =
@@ -193,7 +193,7 @@ export class GamificationService {
         }),
         icon: '⚙️',
         rarity: 'legendary',
-        reference: 'Metal Gear Rising',
+        reference: 'Metal Gear Rising — Rules of Nature',
         xpReward: this.RARITY_XP['legendary'],
       },
       {
