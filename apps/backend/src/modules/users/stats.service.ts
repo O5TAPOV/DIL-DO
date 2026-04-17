@@ -245,6 +245,28 @@ export class StatsService {
       where: { userId },
     });
 
+    const manualSubmissionsToday = allSubmissions.filter((sub) => {
+      const isManual = sub.provider === 'MANUAL';
+      const isToday =
+        sub.submittedAt.toISOString().split('T')[0] ===
+        today.toISOString().split('T')[0];
+      return isManual && isToday;
+    });
+
+    const eligibleManualTaskIdsToday: string[] = [];
+    user.manualCourses.forEach((mc) => {
+      if (mc.teacherName && mc.teacherName.trim().length >= 2) {
+        mc.tasks.forEach((mt) => {
+          if (manualSubmissionsToday.some((ms) => ms.taskId === mt.id)) {
+            eligibleManualTaskIdsToday.push(mt.id);
+          }
+        });
+      }
+    });
+
+    // Анти-чіт: максимум 5 ручних завдань за добу дають XP
+    const manualXPCount = Math.min(eligibleManualTaskIdsToday.length, 5);
+
     allSubmissions.forEach((sub) => {
       const date = sub.submittedAt.toISOString().split('T')[0];
       activityMap[date] = (activityMap[date] || 0) + 1;
@@ -252,6 +274,7 @@ export class StatsService {
 
     // 2. Ручні курси (Manual Courses)
     for (const manual of user.manualCourses) {
+      // ... (existing logic for manual courses stays same)
       const upcomingTasks: TaskDetail[] = [];
       let manualCompleted = 0;
       let manualDeadlines = 0;
@@ -321,10 +344,11 @@ export class StatsService {
       }));
 
     // 3. Гейміфікація та Ачівки
-    const unlockedFromStats = this.gamificationService.getAchievements({
+    // Фікс циклічної залежності: спочатку рахуємо XP без ачівок, щоб дізнатися Level
+    const baseUnlocks = this.gamificationService.getAchievements({
       totalCompleted,
       totalAssignments,
-      level: 0, // Тимчасово для розрахунку
+      level: 0,
       streak: 0,
       ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
       activityHistory,
@@ -334,19 +358,40 @@ export class StatsService {
       pollVotesCount: user.pollAnswers.length,
     });
 
-    // Визначаємо стрік та інші параметри з урахуванням ачівок
     const streak = this.gamificationService.calculateStreak(activityHistory);
+    const baseXP = this.gamificationService.calculateXP(
+      automatedCompleted,
+      manualXPCount,
+      baseUnlocks,
+    );
+    const estimatedLevel = this.gamificationService.calculateLevel(baseXP);
+
+    // Тепер пропускаємо ачівки через справжній левел
+    const finalUnlocks = this.gamificationService.getAchievements({
+      totalCompleted,
+      totalAssignments,
+      level: estimatedLevel,
+      streak,
+      ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
+      activityHistory,
+      detailedCourses,
+      submissions: user.submissions,
+      unlockedAchievementIds: user.unlockedAchievementIds,
+      pollVotesCount: user.pollAnswers.length,
+    });
+
     const xp = this.gamificationService.calculateXP(
       automatedCompleted,
-      unlockedFromStats,
+      manualXPCount,
+      finalUnlocks,
     );
     const level = this.gamificationService.calculateLevel(xp);
     const rank = this.gamificationService.getRank(level);
     const nextLevelExperience =
       this.gamificationService.calculateNextLevelXP(level);
 
-    // Персистентність ачівок: зберігаємо нові в базу
-    const newUnlockedIds = unlockedFromStats
+    // Персистентність ачівок
+    const newUnlockedIds = finalUnlocks
       .filter((a) => a.unlocked && !user.unlockedAchievementIds.includes(a.id))
       .map((a) => a.id);
 

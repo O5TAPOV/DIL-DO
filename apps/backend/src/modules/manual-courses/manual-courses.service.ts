@@ -120,6 +120,21 @@ export class ManualCoursesService {
       } catch (err) {
         // Ігноруємо якщо вже є
       }
+    } else if (data.isCompleted === false && task.isCompleted) {
+      // Якщо знімаємо позначку - видаляємо сабмішн для графіка
+      try {
+        await this.prisma.submission.delete({
+          where: {
+            userId_taskId_provider: {
+              userId,
+              taskId: task.id,
+              provider: 'MANUAL',
+            },
+          },
+        });
+      } catch (err) {
+        // Ігноруємо якщо вже видалено
+      }
     }
 
     return this.prisma.manualTask.update({

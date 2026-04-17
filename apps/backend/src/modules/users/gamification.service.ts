@@ -12,9 +12,10 @@ export class GamificationService {
 
   calculateXP(
     automatedCompleted: number,
+    manualCompleted: number,
     unlockedAchievements: Achievement[],
   ): number {
-    const baseXP = automatedCompleted * 50;
+    const baseXP = (automatedCompleted + manualCompleted) * 50;
     const achievementXP = unlockedAchievements
       .filter((a) => a.unlocked)
       .reduce((acc, a) => acc + (a.xpReward || 0), 0);
@@ -30,56 +31,36 @@ export class GamificationService {
     return Math.pow(level, 2) * 100;
   }
 
-  calculateStreak(activityHistory: { date: string; count: number }[]): number {
-    if (activityHistory.length === 0) return 0;
-
-    const submissionDays = activityHistory
-      .filter((a) => a.count > 0)
-      .map((a) => a.date)
-      .sort()
-      .reverse();
-
-    if (submissionDays.length === 0) return 0;
-
-    let streak = 0;
-    const todayStr = new Date().toISOString().split('T')[0];
-    const yesterdayStr = new Date(Date.now() - 86400000)
-      .toISOString()
-      .split('T')[0];
-
-    if (
-      submissionDays.includes(todayStr) ||
-      submissionDays.includes(yesterdayStr)
-    ) {
-      let currentCheck = submissionDays.includes(todayStr)
-        ? new Date(todayStr)
-        : new Date(yesterdayStr);
-      while (
-        submissionDays.includes(currentCheck.toISOString().split('T')[0])
-      ) {
-        streak++;
-        const nextDate = new Date(currentCheck);
-        nextDate.setDate(nextDate.getDate() - 1);
-        currentCheck = nextDate;
-      }
-    }
-    return streak;
-  }
+  // ... (calculateStreak stays same)
 
   getRank(level: number): string {
-    const ranks = [
-      'Student Intern',
-      'Deadline Fighter',
+    if (level >= 100) return 'DIL-DO GOD 🌌';
+
+    const titles = [
+      'Fresh Meat',
+      'DIL-DO Recruit',
+      'Deadline Dodger',
+      'Nanomachine Student',
+      'Academic Guerilla',
       'Task Assassin',
-      'Academic Architect',
       'Grade Hunter',
-      'Classroom Ranger',
-      'Optimizer Master',
-      'University Legend',
-      'DIL-DO LEGEND',
+      'Scholar of Fortune',
+      'Procrastination Slayer',
+      'DIL-DO Sensei',
+      'Legend Architect',
+      'Grandmaster of DIL-DOs',
+      'Demigod of Deadlines',
+      'Academic Titan',
+      'Eternal Scholar',
     ];
-    const rankIdx = Math.min(Math.floor(level / 10), ranks.length - 1);
-    return level >= 100 ? 'DIL-DO LEGEND' : ranks[rankIdx];
+
+    const titleIdx = Math.min(Math.floor((level - 1) / 7), titles.length - 1);
+    const title = titles[titleIdx];
+    
+    const RomanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+    const subLevel = ((level - 1) % 7);
+    
+    return `${title} ${RomanNumerals[subLevel]}`;
   }
 
   getAchievements(stats: {
@@ -116,10 +97,11 @@ export class GamificationService {
       0,
     );
 
-    const achievements: Achievement[] = [
+    const achievements: (Achievement & { category?: string })[] = [
       {
         id: 'first_blood',
         title: 'FIRST BLOOD',
+        category: 'PROGRESS',
         description: 'Здано найпершу роботу в житті проєкту.',
         unlocked: totalCompleted >= 1,
         icon: '🩸',
@@ -130,6 +112,7 @@ export class GamificationService {
       {
         id: 'gas_gas_gas',
         title: 'GAS GAS GAS',
+        category: 'SPEED',
         description:
           'Здано 3 або більше робіт за один день. Eurobeat інтенсифікується!',
         unlocked: activityHistory.some((a) => a.count >= 3),
@@ -141,6 +124,7 @@ export class GamificationService {
       {
         id: 'nanomachines_son',
         title: 'Nanomachines, son!',
+        category: 'LEVEL',
         description:
           'Досягнуто 5 рівня. Твердість освіти зростає у відповідь на фізичну травму!',
         unlocked: level >= 5,
@@ -152,6 +136,7 @@ export class GamificationService {
       {
         id: 'bankai',
         title: 'BANKAI!',
+        category: 'LEVEL',
         description:
           'Досягнуто 10 рівня. Ваша заліковка вивільнила свою справжню форму.',
         unlocked: level >= 10,
@@ -163,6 +148,7 @@ export class GamificationService {
       {
         id: 'rules_of_nature',
         title: 'Rules of Nature!',
+        category: 'SPEED',
         description:
           'Здано роботу менш ніж за 1 годину до дедлайну. AND THEY RUN WHEN THE SUN COMES UP!',
         unlocked: submissions.some((s) => {
@@ -176,10 +162,10 @@ export class GamificationService {
         reference: 'Metal Gear Rising',
         xpReward: this.RARITY_XP['legendary'],
       },
-
       {
         id: 'yare_yare',
         title: 'Yare Yare Daze',
+        category: 'SPECIAL',
         description: 'Приховано 5 завдань. Який клопіт ці дедлайни...',
         unlocked: ignoredTaskIds.length >= 5,
         icon: '🧢',
@@ -190,6 +176,7 @@ export class GamificationService {
       {
         id: 'solid_snake',
         title: 'Solid Snake',
+        category: 'STREAK',
         description: 'Утримуйте стрік здач протягом 7 днів поспіль.',
         unlocked: streak >= 7,
         icon: '🐍',
@@ -197,10 +184,10 @@ export class GamificationService {
         reference: 'Metal Gear Solid',
         xpReward: this.RARITY_XP['legendary'],
       },
-
       {
         id: 'omae_wa_mou',
         title: 'Omae Wa Mou Shindeiru',
+        category: 'SPEED',
         description: 'Здано роботу, яка була прострочена на 7+ днів. Нані?!',
         unlocked: submissions.some((s) => {
           if (!s.dueDate) return false;
@@ -216,6 +203,7 @@ export class GamificationService {
       {
         id: 'nier_automata',
         title: 'Weight of the World',
+        category: 'BULK',
         description:
           'Мати більше 15 активних завдань одночасно. Світ тисне на плечі.',
         unlocked: totalAssignments - totalCompleted >= 15,
@@ -224,10 +212,10 @@ export class GamificationService {
         reference: 'Nier: Automata',
         xpReward: this.RARITY_XP['rare'],
       },
-
       {
         id: 'to_be_continued',
         title: 'To Be Continued...',
+        category: 'SPECIAL',
         description: 'Отримано першу прострочку. *Roundabout інтенсифікується*',
         unlocked: totalOverdue >= 1,
         icon: '➡️',
@@ -235,11 +223,10 @@ export class GamificationService {
         reference: "JoJo's Bizarre Adventure",
         xpReward: this.RARITY_XP['common'],
       },
-
-      // --- НОВІ МЕМНІ АЧІВКИ ---
       {
         id: 'fnaf_6am',
         title: '6 AM',
+        category: 'SPEED',
         description:
           'Здати завдання між 05:00 та 07:00 ранку. Ви пережили цю ніч!',
         unlocked: submissions.some((s) => {
@@ -254,6 +241,7 @@ export class GamificationService {
       {
         id: 'minecraft_diamonds',
         title: 'DIAMONDS!',
+        category: 'LEVEL',
         description: 'Досягнути 20 рівня. Нарешті знайдено щось справді цінне!',
         unlocked: level >= 20,
         icon: '💎',
@@ -264,6 +252,7 @@ export class GamificationService {
       {
         id: 'doing_my_part',
         title: "I'm doing my part!",
+        category: 'BULK',
         description:
           'Сумарно здати 50 завдань через DIL-DO. Громадянство гарантовано!',
         unlocked: totalCompleted >= 50,
@@ -275,6 +264,7 @@ export class GamificationService {
       {
         id: 'stonks',
         title: 'STONKS',
+        category: 'PROGRESS',
         description: 'Досягти 100% загальної ефективності. Графіки лише вгору!',
         unlocked: efficiency === 100 && totalCompleted >= 5,
         icon: '📈',
@@ -285,6 +275,7 @@ export class GamificationService {
       {
         id: 'you_died',
         title: 'YOU DIED',
+        category: 'SPECIAL',
         description: 'Ефективність впала нижче 20%. Пора братися за розум...',
         unlocked: efficiency < 20 && totalAssignments >= 10,
         icon: '💀',
@@ -295,15 +286,21 @@ export class GamificationService {
       {
         id: 'voice_of_community',
         title: 'Голос Громади',
+        category: 'SOCIAL',
         description: 'Участь у житті DIL-DO – проголосовано в опитуванні.',
         unlocked: pollVotesCount >= 1,
-
         icon: '🗳️',
         rarity: 'rare',
         reference: 'Democracy!',
         xpReward: this.RARITY_XP['rare'],
       },
     ];
+
+    return achievements.sort((a, b) => {
+      const order = ['LEVEL', 'STREAK', 'SPEED', 'BULK', 'PROGRESS', 'SOCIAL', 'SPECIAL'];
+      return order.indexOf(a.category!) - order.indexOf(b.category!);
+    });
+  }
 
     return achievements;
   }

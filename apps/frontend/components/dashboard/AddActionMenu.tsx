@@ -97,7 +97,7 @@ export const AddActionMenu = ({ onAddCourse, onSyncSystem, onSuggestIdea }: AddA
 
               <div className="px-6 py-2 mt-1 border-t border-white/5 text-center">
                 <p className="text-[9px] font-bold text-gray-700 tracking-widest uppercase italic opacity-50">
-                  v2.5.0-1604.19h02m
+                  v2.6.0-1704.15h20m
                 </p>
               </div>
             </motion.div>
