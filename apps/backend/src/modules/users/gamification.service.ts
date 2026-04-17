@@ -88,12 +88,11 @@ export class GamificationService {
       'Eternal Scholar',
     ];
 
-    const titleIdx = Math.min(Math.floor((level - 1) / 7), titles.length - 1);
+    const RomanNumerals = ['I', 'II', 'III', 'IV', 'V'];
+    const subLevel = ((level - 1) % 5);
+    const titleIdx = Math.min(Math.floor((level - 1) / 5), titles.length - 1);
     const title = titles[titleIdx];
-    
-    const RomanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-    const subLevel = ((level - 1) % 7);
-    
+
     return `${title} ${RomanNumerals[subLevel]}`;
   }
 
