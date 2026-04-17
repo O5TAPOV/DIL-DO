@@ -22,6 +22,7 @@ export interface CourseDetail {
   hiddenTasks: TaskDetail[];
   provider?: string;
   source?: 'AUTOMATED' | 'MANUAL';
+  enrollmentCode?: string;
 }
 
 export interface Achievement {

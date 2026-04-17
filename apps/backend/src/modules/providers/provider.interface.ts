@@ -14,6 +14,7 @@ export interface ProviderCourse {
   teacherName?: string;
   alternateLink?: string | null;
   provider?: string;
+  enrollmentCode?: string;
 }
 
 export interface ProviderCredentials {

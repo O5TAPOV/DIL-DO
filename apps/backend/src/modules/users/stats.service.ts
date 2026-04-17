@@ -26,6 +26,7 @@ export class StatsService {
           include: { tasks: true },
         },
         pollAnswers: true,
+        courseMetadata: true,
       },
     });
 
@@ -68,6 +69,9 @@ export class StatsService {
               refreshToken: tokens.refreshToken,
             },
           });
+          // Update local object to prevent multiple refreshes in the same loop
+          account.accessToken = tokens.accessToken ?? null;
+          account.refreshToken = tokens.refreshToken ?? null;
         };
 
         const courses = await provider.getCourses({
@@ -194,6 +198,13 @@ export class StatsService {
             hiddenTasks,
             provider: account.provider,
             source: 'AUTOMATED',
+            enrollmentCode:
+              (course.enrollmentCode ||
+                user.courseMetadata.find(
+                  (m) =>
+                    m.courseId === course.id && m.provider === account.provider,
+                )?.enrollmentCode) ??
+              undefined,
           });
 
           totalAssignments += visibleTasksCount + completedCount;

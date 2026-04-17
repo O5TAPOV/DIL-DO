@@ -83,6 +83,7 @@ export interface Course {
   hiddenTasks: Task[];
   provider?: string;
   source?: 'AUTOMATED' | 'MANUAL';
+  enrollmentCode?: string;
 }
 
 

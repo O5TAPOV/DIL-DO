@@ -267,4 +267,26 @@ export class UsersService {
     });
     return ignored.map((it) => it.taskId);
   }
+
+  // Робота з метаданими курсів (кастомні коди тощо)
+  async updateCourseMetadata(
+    userId: string,
+    courseId: string,
+    provider: string,
+    enrollmentCode?: string,
+  ) {
+    return await this.prisma.courseMetadata.upsert({
+      where: {
+        userId_courseId_provider: { userId, courseId, provider },
+      },
+      update: { enrollmentCode },
+      create: { userId, courseId, provider, enrollmentCode },
+    });
+  }
+
+  async getCourseMetadata(userId: string) {
+    return await this.prisma.courseMetadata.findMany({
+      where: { userId },
+    });
+  }
 }

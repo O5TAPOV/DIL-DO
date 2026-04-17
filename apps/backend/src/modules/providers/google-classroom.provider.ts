@@ -36,7 +36,7 @@ export class GoogleClassroomProvider implements IEducationProvider {
             });
             teacherName = teacherRes.data.profile?.name?.fullName || undefined;
           } catch (e) {
-            console.warn(`Could not fetch teacher for course ${c.id}:`, e);
+            // Silently fail teacher fetch for students (it returns 403)
           }
 
           return {
@@ -44,6 +44,7 @@ export class GoogleClassroomProvider implements IEducationProvider {
             name: c.name || 'Без назви',
             teacherName,
             alternateLink: c.alternateLink || undefined,
+            enrollmentCode: c.enrollmentCode || undefined,
           };
         }),
       );

@@ -40,6 +40,7 @@ model User {
   ignoredCourses      IgnoredCourse[]
   ignoredTasks        IgnoredTask[]
   submissions         Submission[]
+  courseMetadata      CourseMetadata[]
 }
 
 
@@ -165,5 +166,16 @@ model Submission {
   user        User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, taskId, provider])
+}
+
+model CourseMetadata {
+  id             String   @id @default(uuid())
+  userId         String
+  courseId       String
+  provider       String
+  enrollmentCode String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId, provider])
 }
 

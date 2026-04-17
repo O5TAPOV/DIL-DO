@@ -12,6 +12,8 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  Body,
+  Patch,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Response } from 'express';
@@ -21,6 +23,8 @@ import { UsersService } from '../users/users.service';
 import { StatsService } from '../users/stats.service';
 import { StatsData } from '../users/types';
 import { Request } from 'express';
+import { UpdateCourseMetadataDto } from './dto/update-course-metadata.dto';
+
 // Інтерфейс реквесту від Google
 interface GoogleRequest extends Request {
   user: {
@@ -305,6 +309,33 @@ export class AuthController {
 
     const { provider } = req.body;
     await this.usersService.unhideTask(user.id, taskId, provider || 'GOOGLE');
+
+    // Clear stats cache
+    this.statsCache.delete(user.id);
+
+    return { success: true };
+  }
+
+  @Patch('courses/:id/metadata')
+  async updateCourseMetadata(
+    @Headers('authorization') authHeader: string,
+    @Param('id') courseId: string,
+    @Body() dto: UpdateCourseMetadataDto,
+    @Req() req: any,
+  ) {
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token');
+    const user = await this.usersService.findByAppToken(appToken);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    const provider = req.body.provider || 'GOOGLE';
+
+    await this.usersService.updateCourseMetadata(
+      user.id,
+      courseId,
+      provider,
+      dto.enrollmentCode,
+    );
 
     // Clear stats cache
     this.statsCache.delete(user.id);
