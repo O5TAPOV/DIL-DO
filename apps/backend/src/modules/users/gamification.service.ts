@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Achievement, TaskDetail } from './types';
+import { Achievement } from './types';
 
 @Injectable()
 export class GamificationService {
@@ -31,7 +31,41 @@ export class GamificationService {
     return Math.pow(level, 2) * 100;
   }
 
-  // ... (calculateStreak stays same)
+  calculateStreak(activityHistory: { date: string; count: number }[]): number {
+    if (activityHistory.length === 0) return 0;
+
+    const submissionDays = activityHistory
+      .filter((a) => a.count > 0)
+      .map((a) => a.date)
+      .sort()
+      .reverse();
+
+    if (submissionDays.length === 0) return 0;
+
+    let streak = 0;
+    const todayStr = new Date().toISOString().split('T')[0];
+    const yesterdayStr = new Date(Date.now() - 86400000)
+      .toISOString()
+      .split('T')[0];
+
+    if (
+      submissionDays.includes(todayStr) ||
+      submissionDays.includes(yesterdayStr)
+    ) {
+      let currentCheck = submissionDays.includes(todayStr)
+        ? new Date(todayStr)
+        : new Date(yesterdayStr);
+      while (
+        submissionDays.includes(currentCheck.toISOString().split('T')[0])
+      ) {
+        streak++;
+        const nextDate = new Date(currentCheck);
+        nextDate.setDate(nextDate.getDate() - 1);
+        currentCheck = nextDate;
+      }
+    }
+    return streak;
+  }
 
   getRank(level: number): string {
     if (level >= 100) return 'DIL-DO GOD 🌌';
@@ -300,8 +334,5 @@ export class GamificationService {
       const order = ['LEVEL', 'STREAK', 'SPEED', 'BULK', 'PROGRESS', 'SOCIAL', 'SPECIAL'];
       return order.indexOf(a.category!) - order.indexOf(b.category!);
     });
-  }
-
-    return achievements;
   }
 }

@@ -427,7 +427,7 @@ export class StatsService {
         totalCompleted,
       },
       activityHistory,
-      achievements: unlockedFromStats,
+      achievements: finalUnlocks,
       connectedAccounts,
       submissions: user.submissions,
     };
