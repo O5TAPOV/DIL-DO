@@ -38,7 +38,6 @@ export const CourseCard = ({
 
   const extractCodeFromInput = (input: string): string => {
     const trimmed = input.trim();
-    // Спробуємо витягнути код з посилання Google Classroom
     try {
       const url = new URL(trimmed);
       // Формат 1: ?cjc=XXXXX
@@ -171,7 +170,7 @@ export const CourseCard = ({
                     title="Копіювати код"
                   >
                     <span className="text-[9px] font-black uppercase tracking-widest text-blue-400/60 group-hover/code:text-blue-400">Код:</span>
-                    <span className="text-[11px] font-black text-blue-300 font-mono tracking-wider">{course.enrollmentCode}</span>
+                    <span className="text-[11px] font-black text-blue-300 font-mono tracking-wider max-w-[80px] truncate block" title={course.enrollmentCode}>{course.enrollmentCode}</span>
                     {copied ? (
                       <Check className="w-3 h-3 text-green-500" />
                     ) : (
@@ -180,7 +179,7 @@ export const CourseCard = ({
                   </button>
                   <button
                     onClick={() => { setTempCode(course.enrollmentCode || ''); setIsEditingCode(true); }}
-                    className="p-1.5 opacity-0 group-hover/code-wrap:opacity-100 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all"
+                    className="p-1.5 lg:opacity-0 group-hover/code-wrap:opacity-100 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all"
                     title="Редагувати"
                   >
                     <Pencil className="w-3 h-3 text-gray-400" />
