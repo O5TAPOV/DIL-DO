@@ -136,7 +136,7 @@ export class GamificationService {
         title: 'FIRST BLOOD',
         category: 'PROGRESS',
         description: 'Здано найпершу роботу в житті проєкту.',
-        unlocked: totalCompleted >= 1,
+        unlocked: unlockedAchievementIds.includes('first_blood') || totalCompleted >= 1,
         icon: '🩸',
         rarity: 'common',
         reference: 'Mortal Kombat / CS 1.6',
@@ -148,7 +148,7 @@ export class GamificationService {
         category: 'SPEED',
         description:
           'Здано 3 або більше робіт за один день. Eurobeat інтенсифікується!',
-        unlocked: activityHistory.some((a) => a.count >= 3),
+        unlocked: unlockedAchievementIds.includes('gas_gas_gas') || activityHistory.some((a) => a.count >= 3),
         icon: '🏎️',
         rarity: 'rare',
         reference: 'Initial D',
@@ -160,7 +160,7 @@ export class GamificationService {
         category: 'LEVEL',
         description:
           'Досягнуто 5 рівня. ПАТАМУЧТО ТИ ЗДАЄШ РОБОТИ! 🎓',
-        unlocked: level >= 5,
+        unlocked: unlockedAchievementIds.includes('why_5th_lvl') || level >= 5,
         icon: '🦾',
         rarity: 'rare',
         reference: 'CS мем',
@@ -172,7 +172,7 @@ export class GamificationService {
         category: 'LEVEL',
         description:
           'Досягнуто 10 рівня. Ваша заліковка вивільнила свою справжню форму.',
-        unlocked: level >= 10,
+        unlocked: unlockedAchievementIds.includes('bankai') || level >= 10,
         icon: '⚔️',
         rarity: 'epic',
         reference: 'Bleach',
@@ -184,7 +184,7 @@ export class GamificationService {
         category: 'SPEED',
         description:
           'Здано роботу менш ніж за 1 годину до дедлайну. RULES OF NATURE — THIS IS THE RULES OF NATURE!',
-        unlocked: submissions.some((s) => {
+        unlocked: unlockedAchievementIds.includes('rules_of_nature') || submissions.some((s) => {
           if (!s.dueDate) return false;
           const diff =
             new Date(s.dueDate).getTime() - new Date(s.submittedAt).getTime();
@@ -200,7 +200,7 @@ export class GamificationService {
         title: 'Yare Yare Daze',
         category: 'SPECIAL',
         description: 'Приховано 5 завдань. Який клопіт ці дедлайни...',
-        unlocked: ignoredTaskIds.length >= 5,
+        unlocked: unlockedAchievementIds.includes('yare_yare') || ignoredTaskIds.length >= 5,
         icon: '🧢',
         rarity: 'common',
         reference: "JoJo's Bizarre Adventure",
@@ -211,7 +211,7 @@ export class GamificationService {
         title: 'Solid Snake',
         category: 'STREAK',
         description: 'Утримуйте стрік здач протягом 7 днів поспіль.',
-        unlocked: streak >= 7,
+        unlocked: unlockedAchievementIds.includes('solid_snake') || streak >= 7,
         icon: '🐍',
         rarity: 'legendary',
         reference: 'Metal Gear Solid',
@@ -222,7 +222,7 @@ export class GamificationService {
         title: 'Omae Wa Mou Shindeiru',
         category: 'SPEED',
         description: 'Здано роботу, яка була прострочена на 7+ днів. Нані?!',
-        unlocked: submissions.some((s) => {
+        unlocked: unlockedAchievementIds.includes('omae_wa_mou') || submissions.some((s) => {
           if (!s.dueDate) return false;
           const diff =
             new Date(s.submittedAt).getTime() - new Date(s.dueDate).getTime();
@@ -239,7 +239,7 @@ export class GamificationService {
         category: 'BULK',
         description:
           'Мати більше 15 активних завдань одночасно. Світ тисне на плечі.',
-        unlocked: totalAssignments - totalCompleted >= 15,
+        unlocked: unlockedAchievementIds.includes('nier_automata') || totalAssignments - totalCompleted >= 15,
         icon: '🤖',
         rarity: 'rare',
         reference: 'Nier: Automata',
@@ -250,7 +250,7 @@ export class GamificationService {
         title: 'To Be Continued...',
         category: 'SPECIAL',
         description: 'Отримано першу прострочку. *Roundabout інтенсифікується*',
-        unlocked: totalOverdue >= 1,
+        unlocked: unlockedAchievementIds.includes('to_be_continued') || totalOverdue >= 1,
         icon: '➡️',
         rarity: 'common',
         reference: "JoJo's Bizarre Adventure",
@@ -262,7 +262,7 @@ export class GamificationService {
         category: 'SPEED',
         description:
           'Здати завдання між 05:00 та 07:00 ранку. Ви пережили цю ніч!',
-        unlocked: submissions.some((s) => {
+        unlocked: unlockedAchievementIds.includes('fnaf_6am') || submissions.some((s) => {
           const hours = new Date(s.submittedAt).getHours();
           return hours >= 5 && hours < 7;
         }),
@@ -276,7 +276,7 @@ export class GamificationService {
         title: 'DIAMONDS!',
         category: 'LEVEL',
         description: 'Досягнути 20 рівня. Нарешті знайдено щось справді цінне!',
-        unlocked: level >= 20,
+        unlocked: unlockedAchievementIds.includes('minecraft_diamonds') || level >= 20,
         icon: '💎',
         rarity: 'legendary',
         reference: 'Minecraft',
@@ -288,7 +288,7 @@ export class GamificationService {
         category: 'BULK',
         description:
           'Сумарно здати 50 завдань через DIL-DO. Громадянство гарантовано!',
-        unlocked: totalCompleted >= 50,
+        unlocked: unlockedAchievementIds.includes('doing_my_part') || totalCompleted >= 50,
         icon: '🎖️',
         rarity: 'epic',
         reference: 'Starship Troopers',
@@ -299,7 +299,7 @@ export class GamificationService {
         title: 'STONKS',
         category: 'PROGRESS',
         description: 'Досягти 100% загальної ефективності. Графіки лише вгору!',
-        unlocked: efficiency === 100 && totalCompleted >= 5,
+        unlocked: unlockedAchievementIds.includes('stonks') || (efficiency === 100 && totalCompleted >= 5),
         icon: '📈',
         rarity: 'rare',
         reference: 'Stonks Meme',
@@ -310,7 +310,7 @@ export class GamificationService {
         title: 'YOU DIED',
         category: 'SPECIAL',
         description: 'Ефективність впала нижче 20%. Пора братися за розум...',
-        unlocked: efficiency < 20 && totalAssignments >= 10,
+        unlocked: unlockedAchievementIds.includes('you_died') || (efficiency < 20 && totalAssignments >= 10),
         icon: '💀',
         rarity: 'common',
         reference: 'Dark Souls',
@@ -321,7 +321,7 @@ export class GamificationService {
         title: 'Голос Громади',
         category: 'SOCIAL',
         description: 'Участь у житті DIL-DO – проголосовано в опитуванні.',
-        unlocked: pollVotesCount >= 1,
+        unlocked: unlockedAchievementIds.includes('voice_of_community') || pollVotesCount >= 1,
         icon: '🗳️',
         rarity: 'rare',
         reference: 'Democracy!',
