@@ -362,10 +362,21 @@ export class StatsService {
       }));
 
     // 3. Гейміфікація та Ачівки
+    // Використовуємо всі історичні здачі (навіть для архівованих курсів), щоб рівень і XP ніколи не падали
+    const historicalAutomatedCompleted = Math.max(
+      automatedCompleted,
+      allSubmissions.filter((s) => s.provider !== 'MANUAL').length,
+    );
+    const historicalManualCompleted = allSubmissions.filter(
+      (s) => s.provider === 'MANUAL',
+    ).length;
+    const globalTotalCompleted =
+      historicalAutomatedCompleted + historicalManualCompleted;
+
     // Фікс циклічної залежності: спочатку рахуємо XP без ачівок, щоб дізнатися Level
     const baseUnlocks = this.gamificationService.getAchievements({
-      totalCompleted,
-      totalAssignments,
+      totalCompleted: globalTotalCompleted, // глобальний прогрес
+      totalAssignments: Math.max(totalAssignments, globalTotalCompleted), // щоб не було від'ємних значень
       level: 0,
       streak: 0,
       ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
@@ -378,16 +389,16 @@ export class StatsService {
 
     const streak = this.gamificationService.calculateStreak(activityHistory);
     const baseXP = this.gamificationService.calculateXP(
-      automatedCompleted,
-      manualXPCount,
+      historicalAutomatedCompleted,
+      historicalManualCompleted, // Використовуємо історичні ручні здачі, а не тільки сьогоднішні!
       baseUnlocks,
     );
     const estimatedLevel = this.gamificationService.calculateLevel(baseXP);
 
     // Тепер пропускаємо ачівки через справжній левел
     const finalUnlocks = this.gamificationService.getAchievements({
-      totalCompleted,
-      totalAssignments,
+      totalCompleted: globalTotalCompleted,
+      totalAssignments: Math.max(totalAssignments, globalTotalCompleted),
       level: estimatedLevel,
       streak,
       ignoredTaskIds: user.ignoredTasks.map((it) => it.taskId),
@@ -399,8 +410,8 @@ export class StatsService {
     });
 
     const xp = this.gamificationService.calculateXP(
-      automatedCompleted,
-      manualXPCount,
+      historicalAutomatedCompleted,
+      historicalManualCompleted,
       finalUnlocks,
     );
     const level = this.gamificationService.calculateLevel(xp);
@@ -433,7 +444,7 @@ export class StatsService {
       efficiency:
         totalAssignments > 0
           ? Math.round((totalCompleted / totalAssignments) * 100)
-          : 0,
+          : 0, // efficiency рахуємо по АКТИВНИХ курсах
       detailedCourses,
       hiddenCourses: hiddenCoursesList,
       gamification: {
@@ -442,7 +453,7 @@ export class StatsService {
         streak,
         rank,
         nextLevelExperience,
-        totalCompleted,
+        totalCompleted: globalTotalCompleted, // Відображаємо абсолютний максимум
       },
       activityHistory,
       achievements: finalUnlocks,
