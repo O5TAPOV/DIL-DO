@@ -189,13 +189,22 @@ export const launchBot = (app: INestApplication) => {
     await ctx.reply('Скористайся кнопками меню: 👇', mainKeyboard());
   });
 
-  // Запуск бота
-  void bot
-    .launch({ dropPendingUpdates: true })
-    .then(() => console.log('🤖 DIL-DO успішно запущений!'))
-    .catch((err) => {
-      console.error('❌ Помилка старту бота:', err);
-    });
+  // Запуск бота з автоматичним ретраєм для Railway Zero Downtime
+  const startBotWithRetry = () => {
+    bot
+      .launch({ dropPendingUpdates: true })
+      .then(() => console.log('🤖 DIL-DO успішно запущений!'))
+      .catch((err) => {
+        if (err?.response?.error_code === 409) {
+          console.error('❌ Конфлікт (409). Старий бот ще працює (Zero Downtime Deploy). Пробуємо перехопити через 5 секунд...');
+          setTimeout(startBotWithRetry, 5000);
+        } else {
+          console.error('❌ Помилка старту бота:', err);
+        }
+      });
+  };
+
+  startBotWithRetry();
 
   // М'яка зупинка при вимкненні сервера Railway
   process.once('SIGINT', () => bot.stop('SIGINT'));
