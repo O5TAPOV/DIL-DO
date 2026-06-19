@@ -38,7 +38,7 @@ export class BroadcastService {
     const users = await prisma.user.findMany({
       where: {
         telegramId: { not: null },
-        wantsUpdateDigest: true,
+        wantsNewsBroadcast: true,
       },
       select: { telegramId: true },
     });

@@ -12,15 +12,18 @@ export const showProfile = async (ctx: Context) => {
 
   if (!user) return ctx.reply('Спочатку залогінься!');
 
-  // Використовуємо dailyDigestTime (раніше morningDigestTime)
   const time = user.morningDigestTime || '08:00';
   const ignoredCount = user._count?.ignoredTasks || 0;
-  const updatesStatus = user.wantsUpdateDigest ? '🔔 Увімкнено' : '🌴 Режим канікул (вимкнено)';
-  const toggleAction = user.wantsUpdateDigest
-    ? 'disable_updates'
-    : 'enable_updates';
+  const digestStatus = user.wantsUpdateDigest ? '🔔 Увімкнено' : '🌴 Вимкнено (канікули)';
+  const newsStatus = (user as any).wantsNewsBroadcast !== false ? '🔔 Увімкнено' : '🔕 Вимкнено';
 
-  const message = `👤 **Мій профіль**\n\n⏰ Час дайджесту: **${time}**\n🥷 Приховано: **${ignoredCount}**\n\n📢 Сповіщення: **${updatesStatus}**\n\nНалаштуй час або вимкни дайджест на літо:`;
+  const message =
+    `👤 **Мій профіль**\n\n` +
+    `⏰ Час дайджесту: **${time}**\n` +
+    `🥷 Приховано: **${ignoredCount}**\n\n` +
+    `📅 Ранковий дайджест: **${digestStatus}**\n` +
+    `📢 Новини проєкту: **${newsStatus}**\n\n` +
+    `Налаштуй час або вимкни на літо:`;
 
   const keyboard = [
     [
@@ -41,8 +44,14 @@ export const showProfile = async (ctx: Context) => {
     ],
     [
       Markup.button.callback(
-        user.wantsUpdateDigest ? '🔕 Вимкнути дайджест (Канікули)' : '🔔 Увімкнути дайджест',
-        toggleAction,
+        user.wantsUpdateDigest ? '🔕 Вимкнути дайджест' : '🔔 Увімкнути дайджест',
+        user.wantsUpdateDigest ? 'disable_digest' : 'enable_digest',
+      ),
+    ],
+    [
+      Markup.button.callback(
+        (user as any).wantsNewsBroadcast !== false ? '🔕 Вимкнути новини' : '🔔 Увімкнути новини',
+        (user as any).wantsNewsBroadcast !== false ? 'disable_news' : 'enable_news',
       ),
     ],
     [Markup.button.callback('🏠 Головне меню', 'refresh_tasks')],
@@ -93,7 +102,7 @@ export const handleTimeShift = async (ctx: Context, shiftMinutes: number) => {
   return showProfile(ctx);
 };
 
-export const handleToggleUpdates = async (ctx: Context, enable: boolean) => {
+export const handleToggleDigest = async (ctx: Context, enable: boolean) => {
   const telegramId = ctx.from?.id.toString();
   if (!telegramId) return;
 
@@ -111,6 +120,26 @@ export const handleToggleUpdates = async (ctx: Context, enable: boolean) => {
   await ctx.answerCbQuery(statusMsg);
   return showProfile(ctx);
 };
+
+export const handleToggleNews = async (ctx: Context, enable: boolean) => {
+  const telegramId = ctx.from?.id.toString();
+  if (!telegramId) return;
+
+  const user = await prisma.user.findFirst({
+    where: { telegramId: BigInt(telegramId) },
+  });
+  if (!user) return;
+
+  await (prisma.user as any).update({
+    where: { id: user.id },
+    data: { wantsNewsBroadcast: enable },
+  });
+
+  const statusMsg = enable ? '✅ Новини увімкнено!' : '🔕 Новини вимкнено.';
+  await ctx.answerCbQuery(statusMsg);
+  return showProfile(ctx);
+};
+
 
 export const clearIgnoreList = async (ctx: Context) => {
   const telegramId = ctx.from?.id.toString();
