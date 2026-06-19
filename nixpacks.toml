@@ -2,7 +2,7 @@
 cmds = ["npm install --include=dev"]
 
 [phases.build]
-cmds = ["npm install -g @nestjs/cli typescript", "cd apps/backend && npx prisma db push --accept-data-loss", "npm run build:all", "cp -r apps/backend/dist ./dist || true"]
+cmds = ["npm install -g @nestjs/cli typescript", "npm run build:all", "cp -r apps/backend/dist ./dist || true"]
 
 [start]
-cmd = "npm run start:railway"
+cmd = "cd apps/backend && npx prisma db push --accept-data-loss && cd ../.. && npm run start:railway"
