@@ -6,20 +6,6 @@ import { prisma } from './prisma/prisma.client';
 import { execSync } from 'child_process';
 
 async function bootstrap() {
-  if (
-    process.env.NODE_ENV === 'production' ||
-    process.env.RAILWAY_ENVIRONMENT
-  ) {
-    try {
-      console.log(
-        '🔄 Executing Prisma DB Push inside Runtime to enforce schema synchronization...',
-      );
-      execSync('npx prisma db push --accept-data-loss', { stdio: 'inherit' });
-    } catch (e) {
-      console.error('❌ Failed to push schema dynamically:', e);
-    }
-  }
-
   const app = await NestFactory.create(AppModule);
 
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';

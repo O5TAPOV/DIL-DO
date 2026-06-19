@@ -27,6 +27,8 @@ model User {
   firstName           String?
   wantsUpdateDigest   Boolean          @default(true)
   appToken            String?          @unique
+  subscriptionPlan    String           @default("FREE")
+  subscriptionEndsAt  DateTime?
   unlockedAchievementIds String[]      @default([])
   trackedCourseIds       String[]      @default([])
   accounts            Account[]
