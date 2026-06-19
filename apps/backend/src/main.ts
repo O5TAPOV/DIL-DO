@@ -6,6 +6,14 @@ import { prisma } from './prisma/prisma.client';
 import { execSync } from 'child_process';
 
 async function bootstrap() {
+  try {
+    console.log('🔄 Синхронізую базу даних Railway...');
+    execSync('npx prisma db push --accept-data-loss', { stdio: 'inherit' });
+    console.log('✅ База даних синхронізована!');
+  } catch (error) {
+    console.error('❌ Помилка міграції бази даних:', error);
+  }
+
   const app = await NestFactory.create(AppModule);
 
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
