@@ -8,7 +8,8 @@ import { StatsService } from '../modules/users/stats.service';
 import {
   showProfile,
   handleTimeShift,
-  handleToggleUpdates,
+  handleToggleDigest,
+  handleToggleNews,
   clearIgnoreList,
 } from './profile-logic';
 import { BroadcastService } from './broadcast.service';
@@ -301,12 +302,29 @@ export const registerHandlers = (
     await mCtx.answerCbQuery().catch(() => {});
   });
 
+  bot.action('enable_digest', async (ctx) => {
+    await handleToggleDigest(ctx, true);
+  });
+
+  bot.action('disable_digest', async (ctx) => {
+    await handleToggleDigest(ctx, false);
+  });
+
+  bot.action('enable_news', async (ctx) => {
+    await handleToggleNews(ctx, true);
+  });
+
+  bot.action('disable_news', async (ctx) => {
+    await handleToggleNews(ctx, false);
+  });
+
+  // Залишаємо старі actions для зворотної сумісності (якщо хтось має старе меню)
   bot.action('enable_updates', async (ctx) => {
-    await handleToggleUpdates(ctx, true);
+    await handleToggleDigest(ctx, true);
   });
 
   bot.action('disable_updates', async (ctx) => {
-    await handleToggleUpdates(ctx, false);
+    await handleToggleDigest(ctx, false);
   });
 
   bot.action('manage_ignore', async (ctx) => {

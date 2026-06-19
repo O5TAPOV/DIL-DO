@@ -26,6 +26,7 @@ model User {
   accessToken         String?
   firstName           String?
   wantsUpdateDigest   Boolean          @default(true)
+  wantsNewsBroadcast  Boolean          @default(true)
   appToken            String?          @unique
   subscriptionPlan    String           @default("FREE")
   subscriptionEndsAt  DateTime?
