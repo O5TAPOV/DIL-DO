@@ -289,4 +289,34 @@ export class UsersService {
       where: { userId },
     });
   }
+
+  // --- DEAL-DO XXL (Premium)  ---
+  
+  async upgradeToXXL(userId: string, durationDays: number) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return null;
+
+    let currentEnd = user.subscriptionEndsAt ? new Date(user.subscriptionEndsAt) : new Date();
+    if (currentEnd < new Date()) currentEnd = new Date(); // Якщо закінчився, рахуємо від зараз
+
+    const newEnd = new Date(currentEnd.getTime() + durationDays * 24 * 60 * 60 * 1000);
+
+    return await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        subscriptionPlan: 'XXL',
+        subscriptionEndsAt: newEnd,
+      },
+    });
+  }
+
+  async hasActiveSubscription(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return false;
+    
+    if (user.subscriptionPlan !== 'XXL') return false;
+    if (user.subscriptionEndsAt && user.subscriptionEndsAt > new Date()) return true;
+    
+    return false;
+  }
 }

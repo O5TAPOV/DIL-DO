@@ -20,15 +20,28 @@ export const showCoursesList = async (ctx: Context, page: number = 0) => {
   if (!user?.accessToken)
     return (ctx as CallbackCtx).answerCbQuery?.('❌ Помилка авторизації');
 
-  const auth = new google.auth.OAuth2();
-  auth.setCredentials({ access_token: user.accessToken });
-  const classroom = google.classroom({ version: 'v1', auth });
+  // Використовуємо GoogleClassroomProvider для "розумного" рефрешу токена
+  const { GoogleClassroomProvider } = await import('../modules/providers/google-classroom.provider');
+  const provider = new GoogleClassroomProvider();
+  
+  // Прив'язуємо колбек на оновлення токенів, щоб зберегти їх у БД
+  provider.onTokenUpdate = async (newTokens) => {
+    if (newTokens.accessToken) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          accessToken: newTokens.accessToken,
+          refreshToken: newTokens.refreshToken || user.refreshToken,
+        },
+      });
+    }
+  };
 
   try {
-    const coursesRes = await classroom.courses.list({
-      courseStates: ['ACTIVE'],
+    const courses = await provider.getCourses({
+      accessToken: user.accessToken,
+      refreshToken: user.refreshToken || undefined,
     });
-    const courses = coursesRes.data.courses || [];
 
     if (courses.length === 0) {
       await ctx.editMessageText(
@@ -95,21 +108,39 @@ export const showCourseTasks = async (
   });
   if (!user?.accessToken) return;
 
-  const auth = new google.auth.OAuth2();
-  auth.setCredentials({ access_token: user.accessToken });
-  const classroom = google.classroom({ version: 'v1', auth });
+  // Використовуємо GoogleClassroomProvider для "розумного" рефрешу токена
+  const { GoogleClassroomProvider } = await import('../modules/providers/google-classroom.provider');
+  const provider = new GoogleClassroomProvider();
+  provider.onTokenUpdate = async (newTokens) => {
+    if (newTokens.accessToken) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          accessToken: newTokens.accessToken,
+          refreshToken: newTokens.refreshToken || user.refreshToken,
+        },
+      });
+    }
+  };
 
   try {
-    const courseRes = await classroom.courses.get({ id: courseId });
-    const courseName = courseRes.data.name || 'Курс';
+    const courses = await provider.getCourses({
+      accessToken: user.accessToken,
+      refreshToken: user.refreshToken || undefined,
+    });
+    const courseName = courses.find((c) => c.id === courseId)?.name || 'Курс';
 
     // Фікс ESLint: кастуємо через unknown до потрібного інтерфейсу
     const ignoredTasks =
       (user.ignoredTasks as unknown as { taskId: string }[]) || [];
     const ignoredIds: string[] = ignoredTasks.map((t) => String(t.taskId));
 
-    const works = await classroom.courses.courseWork.list({ courseId });
-    const allTasks = (works.data.courseWork || []).filter(
+    const { tasks: providerTasks } = await provider.getTasks(courseId, {
+      accessToken: user.accessToken,
+      refreshToken: user.refreshToken || undefined,
+    });
+    
+    const allTasks = providerTasks.filter(
       (t) => t.id && !ignoredIds.includes(t.id),
     );
 

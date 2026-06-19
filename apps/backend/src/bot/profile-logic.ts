@@ -15,12 +15,12 @@ export const showProfile = async (ctx: Context) => {
   // Використовуємо dailyDigestTime (раніше morningDigestTime)
   const time = user.morningDigestTime || '08:00';
   const ignoredCount = user._count?.ignoredTasks || 0;
-  const updatesStatus = user.wantsUpdateDigest ? '🔔 Ввімкнено' : '🔕 Вимкнено';
+  const updatesStatus = user.wantsUpdateDigest ? '🔔 Увімкнено' : '🌴 Режим канікул (вимкнено)';
   const toggleAction = user.wantsUpdateDigest
     ? 'disable_updates'
     : 'enable_updates';
 
-  const message = `👤 **Мій профіль**\n\n⏰ Час дайджесту: **${time}**\n🥷 Приховано: **${ignoredCount}**\n\n📢 Новини: **${updatesStatus}**\n\nНалаштуй час:`;
+  const message = `👤 **Мій профіль**\n\n⏰ Час дайджесту: **${time}**\n🥷 Приховано: **${ignoredCount}**\n\n📢 Сповіщення: **${updatesStatus}**\n\nНалаштуй час або вимкни дайджест на літо:`;
 
   const keyboard = [
     [
@@ -41,7 +41,7 @@ export const showProfile = async (ctx: Context) => {
     ],
     [
       Markup.button.callback(
-        user.wantsUpdateDigest ? '🔕 Вимкнути новини' : '🔔 Отримувати новини',
+        user.wantsUpdateDigest ? '🔕 Вимкнути дайджест (Канікули)' : '🔔 Увімкнути дайджест',
         toggleAction,
       ),
     ],
@@ -107,7 +107,7 @@ export const handleToggleUpdates = async (ctx: Context, enable: boolean) => {
     data: { wantsUpdateDigest: enable },
   });
 
-  const statusMsg = enable ? '✅ Новини увімкнено!' : '🔕 Новини вимкнено.';
+  const statusMsg = enable ? '✅ Дайджест увімкнено!' : '🌴 Режим канікул! Дайджест вимкнено.';
   await ctx.answerCbQuery(statusMsg);
   return showProfile(ctx);
 };

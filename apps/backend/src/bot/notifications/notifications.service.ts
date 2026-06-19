@@ -43,6 +43,7 @@ export class NotificationsService {
           morningDigestTime: currentTime,
           telegramId: { not: null },
           accessToken: { not: null },
+          wantsUpdateDigest: true, // Враховуємо прапорець (для режиму канікул)
         },
       });
 

@@ -30,13 +30,18 @@ export class GoogleClassroomProvider implements IEducationProvider {
         courses.map(async (c) => {
           let teacherName: string | undefined;
           try {
-            const teacherRes = await classroom.courses.teachers.get({
+            // Використовуємо .list() замість .get(), бо для студентів .get() часто дає 403
+            const teachersRes = await classroom.courses.teachers.list({
               courseId: c.id!,
-              userId: c.ownerId!,
             });
-            teacherName = teacherRes.data.profile?.name?.fullName || undefined;
+            const teachers = teachersRes.data.teachers || [];
+            
+            // Беремо першого-ліпшого вчителя, якщо є (зазвичай це і є owner)
+            if (teachers.length > 0 && teachers[0].profile?.name?.fullName) {
+              teacherName = teachers[0].profile.name.fullName;
+            }
           } catch (e) {
-            // Silently fail teacher fetch for students (it returns 403)
+            // Silently fail teacher fetch for students (it returns 403 even on list sometimes)
           }
 
           return {

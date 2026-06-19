@@ -153,6 +153,46 @@ export class AuthController {
     }
   }
 
+  // --- DEAL-DO XXL (Premium endpoints) ---
+
+  @Get('xxl/status')
+  async getXXLStatus(@Headers('authorization') authHeader: string) {
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token provided');
+
+    const user = await this.usersService.findByAppToken(appToken);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    const isXXL = await this.usersService.hasActiveSubscription(user.id);
+    return {
+      success: true,
+      isXXL,
+      plan: user.subscriptionPlan,
+      endsAt: user.subscriptionEndsAt,
+    };
+  }
+
+  @Post('xxl/upgrade')
+  async upgradeToXXL(
+    @Headers('authorization') authHeader: string,
+    @Body('days') days: number = 30, // Можна передавати к-сть днів (для тесту)
+  ) {
+    const appToken = authHeader?.split(' ')[1];
+    if (!appToken) throw new UnauthorizedException('No token provided');
+
+    const user = await this.usersService.findByAppToken(appToken);
+    if (!user) throw new UnauthorizedException('User not found');
+
+    const updatedUser = await this.usersService.upgradeToXXL(user.id, days);
+    
+    return {
+      success: true,
+      isXXL: true,
+      plan: updatedUser?.subscriptionPlan,
+      endsAt: updatedUser?.subscriptionEndsAt,
+    };
+  }
+
   @Get('telegram-link')
   async getTelegramLink(@Headers('authorization') authHeader: string) {
     const appToken = authHeader?.split(' ')[1];
